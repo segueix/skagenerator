@@ -20,7 +20,7 @@
   const LINE_INSTRUMENTS = ['trumpet', 'trombone', 'sax', 'synthLead', 'guitar3', 'organ', 'piano'];
   // Modes de línia: riff, resposta a la melodia (o a la veu), tema de la cançó, melodia de solista i contrapunt.
   // (Cada instrument només els que pot tocar: vegeu engine.validLineMode.)
-  const LINE_NAMES = { riff: 'Riff de la cançó', answer: 'Respon a la melodia', theme: 'Tema de la cançó', lead: 'Melodia de solista', counter: 'Contrapunt' };
+  const LINE_NAMES = { riff: 'Riff de la cançó', 'riff-tail': 'Final del riff', answer: 'Respon a la melodia', theme: 'Tema de la cançó', lead: 'Melodia de solista', counter: 'Contrapunt' };
   const OWN_LINE = { guitar3: 'Arpegis', organ: 'Acompanyament', piano: 'Acompanyament' };
   const linesFor = instrument => [['own', OWN_LINE[instrument] || 'Pròpia'], ...Object.entries(LINE_NAMES).filter(([mode]) => engine.validLineMode(instrument, mode))];
   const defaultFx = () => ({ type: 'none', drive: 50, tone: 50 });
@@ -193,6 +193,7 @@
     migrateVolumes(value);
     if (st.countIn !== undefined && typeof st.countIn !== 'boolean') fail('Configuració no vàlida');
     if (st.bandProfile !== undefined && (st.style !== 'ska' || !builder.bandName(st.bandProfile))) delete st.bandProfile;
+    if (st.style !== 'ska' || st.skaArrangement !== 1) delete st.skaArrangement;
     if (st.saturation !== undefined && (st.style !== 'ska' || !Number.isFinite(st.saturation) || st.saturation < 0 || st.saturation > 1.25)) delete st.saturation;
     if (st.guitars !== undefined && ![1, 2, 3].includes(st.guitars)) fail('Configuració no vàlida');
     // Idioma de la lletra (per comptar síl·labes): català per defecte o anglès.
@@ -1279,7 +1280,7 @@
     const style = $('song-style').value, profile = STYLES[style];
     if (id === 'song-style') {
       song.settings = { ...st, style, bpm: profile.bpm.default, groove: defaultGroove() };
-      delete song.settings.subgenre; delete song.settings.swing; delete song.settings.bandProfile; delete song.settings.saturation;
+      delete song.settings.subgenre; delete song.settings.swing; delete song.settings.bandProfile; delete song.settings.saturation; delete song.settings.skaArrangement;
       if (!profile.keys.some(([k, m]) => k === st.tonic && m === st.mode)) [song.settings.tonic, song.settings.mode] = profile.keys[0];
       applyBase(baseDefaults(style));
       song.settings.bars = Math.min(song.settings.bars, Math.floor(MAX_SECONDS / barSeconds()));

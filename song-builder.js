@@ -214,7 +214,7 @@
   // tornada i ho aplica a la primera i a l'última secció amb les eines del
   // motor: instruments silenciats, entrada i sortida per capes, fos d'entrada
   // o de sortida, compte de baquetes, tempo i tancaments de l'outro.
-  const OPENINGS = { band: 'tota la banda de cop', drums: 'bateria sola', buildup: 'entrada per capes', countin: 'compte de baquetes',
+  const OPENINGS = { band: 'tota la banda de cop', bass: 'el baix sol amb el riff', drums: 'bateria sola', buildup: 'entrada per capes', countin: 'compte de baquetes',
     fadein: 'fos d’entrada', riff: 'el riff sol', voice: 'veu i guitarra', riddim: 'baix i bateria', halftime: 'a mig temps i més lenta' };
   const CLOSINGS = { hit: 'cop final de tota la banda', fadeout: 'fos de sortida', cold: 'tall en sec', ritard: 'final que s’alenteix',
     ring: 'redoble i acord llarg', breakdown: 'la banda calla per capes', riff: 'acaba amb el riff sol' };
@@ -235,6 +235,7 @@
     if (previous.opening === 'halftime') { delete first.bpm; delete first.feel; }
     if (previous.closing === 'ritard') delete last.bpm;
     if (previous.opening === 'countin') delete st.countIn;
+    if (previous.opening === 'bass') delete first.bassSolo;
     const marked = sections.find(sec => sec.id === previous.middleId);
     if (marked && ['break', 'silence'].includes(marked.ending)) delete marked.ending;
     song.clips = song.clips.filter(c => !c.edge);
@@ -273,6 +274,12 @@
     const outro = last.type === 'outro';
     const openings = {
       band: () => true,
+      bass: () => {
+        if (options.opening !== 'bass' || first.bars < 2 || !base.includes('bass')) return false;
+        first.bassSolo = 2;
+        delete st.countIn;
+        return true;
+      },
       drums: () => !!drums && only(first, [drums]),
       buildup: () => {
         const list = playing(first).filter(name => punk || !SKA_OPENING_WINDS.includes(name));
@@ -329,7 +336,7 @@
     // amb un cop i silenci, o amb un compàs sencer de silenci; la tornada entra amb més força.
     let middle = options.middle ?? (r() < .6 ? (r() < .5 ? 'break' : 'silence') : 'none'), middleId;
     if (middle !== 'none') {
-      const before = sections.map((sec, i) => sections[i + 1]?.type === 'chorus' ? sec : null).filter(sec => sec && sec !== first && sec.bars >= 2 && !sec.ending);
+      const before = sections.map((sec, i) => sections[i + 1]?.type === 'chorus' ? sec : null).filter(sec => sec && sec !== first && sec.bars >= 2 && !sec.ending && !sec.bassBreak);
       const target = before.at(-1);
       if (target) { target.ending = middle; middleId = target.id; } else middle = 'none';
     }
@@ -394,7 +401,7 @@
         return { drums, bass, guitar };
       })();
     // (Ska: harmony 3: les progressions de la v2 —acords partits i girs de final de frase— i les del corpus de 50 cançons; vegeu radioambient.js.)
-    const settings = { style: sg.style, subgenre: key, ...(sg.style === 'ska' ? { harmony: 3 } : {}), bpm, tonic, mode, seed: (seed * 2654435761 >>> 0) || 7, bars: 0, swing: sg.swing || 0,
+    const settings = { style: sg.style, subgenre: key, ...(sg.style === 'ska' ? { harmony: 3, skaArrangement: 1 } : {}), bpm, tonic, mode, seed: (seed * 2654435761 >>> 0) || 7, bars: 0, swing: sg.swing || 0,
       timbres: { guitar: 'auto', bass: 'auto', drums: 'auto', trumpet: 'auto', trombone: 'auto', vocal: 'auto', ...(sg.timbres || {}) }, groove };
     const band = bandsModule().get(options.bandProfile);
     if (band) {
@@ -443,9 +450,8 @@
     // s'acosta a la durada demanada i s'assembla menys a les estructures de les últimes cançons.
     const target = minutes * 60;
     const form = sheet.length ? { plan: lyricsPlan(engine, sheet, { bpm, target, punk }), penalty: 0 }
-      : chooseForm({ key, style: sg.style, bpm, target, r, recent: options.recent || [], vary: options.vary !== false, vocal });
+      : chooseForm({ key, style: sg.style, bpm, target, r, recent: options.recent || [], vary: options.vary !== false, vocal, preferredForm: band?.form });
     let plan = form.plan;
-    const formPenalty = form.penalty;
     // Sense veu, sempre hi ha com a mínim un solo: el pont passa a ser-ho o se n'afegeix un.
     const instrumental = !vocal && !punk, instrumentalPunk = !vocal && punk;
     if ((instrumental || instrumentalPunk) && !plan.some(([type, , role]) => type === 'solo' && !role)) {
@@ -454,11 +460,11 @@
       // Sense pont: s'afegeix un solo de 8 compassos abans de l'última tornada.
       else { const last = plan.map(([type]) => type).lastIndexOf('chorus'); if (last > 0) plan = [...plan.slice(0, last), ['solo', 8], ...plan.slice(last)]; }
     }
-    // Ska instrumental a l'estil dels Skatalites (dues de cada tres vegades): intro, tema (A a
-    // l'estrofa i B a la tornada), solos sobre una base diferent, el tema altre cop i una coda.
-    // Atzar propi: la resta de la cançó no canvia.
-    const skatalites = instrumental && !sheet.length && rng((seed ^ 0x7f4a7c15) >>> 0)() < .65;
+    // Tema, solos i represa per a les formacions de jazz i ball. Al dub i al 2-tone preval la seva forma.
+    const soloChance = band?.soloForm ?? (band?.form ? 0 : ({ jamaican: .45, skaswing: .65, rocksteady: .12 }[key] ?? .08));
+    const skatalites = instrumental && rng((seed ^ 0x7f4a7c15) >>> 0)() < soloChance;
     if (skatalites) plan = skatalitesPlan(bpm, target, rng((seed ^ 0x5851f42d) >>> 0));
+    const formPenalty = options.vary === false || sheet.length ? 0 : formPenaltyOf(plan, options.recent || [], key, sg.style);
 
     const id = `auto-${seed.toString(36)}`, sections = [];
     let at = 0;
@@ -473,7 +479,11 @@
       if (role === 'riff') sec.energy = 85;
       // Dub: bateria i baix sols (la resta de la banda calla), més fluix; blues: 12 compassos amb els acords del blues;
       // tag: la tornada curta que es repeteix abans del final, amb força.
-      if (role === 'dub') { sec.mute = ['guitar', 'guitar2', 'guitar3', 'organ', 'piano', 'trumpet', 'trombone', 'sax', 'vocal', 'synthPad', 'synthLead']; sec.energy = 50; }
+      if (role === 'dub') {
+        if (band?.form === 'dub') sec.bassBreak = true;
+        sec.mute = ['guitar', 'guitar2', 'guitar3', 'organ', 'piano', 'trumpet', 'trombone', 'sax', 'vocal', 'synthPad', 'synthLead'];
+        sec.energy = 50;
+      }
       if (role === 'blues') sec.form = 'blues';
       if (role === 'tag') { sec.energy = 96; sec.tag = true; }
       if (role && role !== 'blues') roles.set(sec, role);
@@ -702,8 +712,11 @@
       }
       if (sec.type === 'outro') { add(sec, 'guitar3', { line: 'riff' }); add(sec, 'guitar2', { revision: 2 }); }
     };
+    const bassMotif = instrumental && band && sections[0]?.type === 'intro' && sections[0].bars >= 4
+      && of('verse').some(sec => sec.bars >= 4) && of('chorus').length > 0
+      && rng((seed ^ 0x92db6147) >>> 0)() < (band.bassIntro ?? 0);
     if (band) {
-      arrangeSkaBand({ band, sections, leadPlan, roles, lastChorus, add, sheet, vocal });
+      arrangeSkaBand({ band, sections, leadPlan, roles, lastChorus, add, sheet, vocal, bassMotif });
     } else if (instrumental) instrumentalSka();
     for (const sec of sections) {
       if (band || instrumental) break;
@@ -887,13 +900,14 @@
     const revisionsOf = Object.fromEntries(MELODIC.map(name => [name, chosen.get(`${name}:intro`) || chosen.get(`${name}:verse`) || chosen.get(`${name}:chorus`) || 1]));
     // Recursos especials: només els que aporten més en aquesta cançó (vegeu planHighlights).
     const highlights = planHighlights(song, key, r, { vocal });
-    if (highlights.stop) highlights.stop.ending = 'stop';
+    if (highlights.stop && !highlights.stop.bassBreak) highlights.stop.ending = 'stop';
     // Punk: de vegades la intro comença amb el baix sol (a l'estil Rancid o Ramones) i la banda entra
     // a la meitat. Es decideix abans de l'inici de la cançó, que llavors és amb tota la banda.
     const firstSection = [...sections].sort((a, b) => a.start - b.start)[0];
     const bassIntro = punk && firstSection?.type === 'intro' && firstSection.bars >= 4
       && rng((seed ^ 0x2c1b3c6d) >>> 0)() < ({ eastbay: .5, punk77: .4, poppunk: .3, oi: .3, skatepunk: .25, garage: .3, hardcore: .15 }[key] ?? 0);
     if (bassIntro) highlights.opening = 'band';
+    if (bassMotif) highlights.opening = 'bass';
     designEdges(engine, song, { seed: Math.floor(r() * 4294967295) + 1, vocal, revisions: revisionsOf, opening: highlights.opening, closing: highlights.closing, middle: highlights.middle });
     // Corba d'intensitat (ska i punk): abans de l'última tornada, una baixada (només baix i bateria,
     // i la veu si n'hi ha) als últims compassos de la secció anterior; l'última tornada, més plena.
@@ -901,7 +915,8 @@
     if (lastChorus) {
       const drop = rng((seed ^ 0x0bf58476) >>> 0), ordered = [...sections].sort((a, b) => a.start - b.start), index = ordered.indexOf(lastChorus);
       const before = ordered[index - 1];
-      if (before && index > 1 && before.bars >= 4 && !before.ending && !before.stopTime && drop() < .75) {
+      if (before?.bassBreak) droppedBefore.add(before);
+      if (before && !before.bassBreak && index > 1 && before.bars >= 4 && !before.ending && !before.stopTime && drop() < .75) {
         const bars = Math.min(4, Math.floor(before.bars / 2)), from = before.bars - bars;
         const inside = c => c.start < before.start + before.bars && before.start < c.start + c.bars;
         const playing = new Set([...song.base.instruments, ...song.clips.filter(inside).map(c => c.instrument)]);
@@ -975,7 +990,7 @@
       // L'última tornada: tota la secció de vents forta.
       if (lastChorus && sections.filter(s => s.type === 'chorus').length > 1) lastChorus.shout = true;
       // Cops de secció a l'últim compàs d'una secció que porta a una tornada (sense aturada ni silenci propis).
-      const intoChorus = ordered.filter((sec, i) => i > 0 && ordered[i + 1]?.type === 'chorus' && sec.type !== 'chorus' && sec.bars >= 2 && !sec.ending && !droppedBefore.has(sec));
+      const intoChorus = ordered.filter((sec, i) => i > 0 && ordered[i + 1]?.type === 'chorus' && sec.type !== 'chorus' && sec.bars >= 2 && !sec.ending && !sec.bassBreak && !droppedBefore.has(sec));
       if (intoChorus.length && band() < (instrumental ? .8 : .55)) {
         intoChorus.at(-1).hits = true;
         if (intoChorus.length > 2 && band() < .4) intoChorus[0].hits = true;
@@ -1015,9 +1030,10 @@
       + (highlights.chosen.length ? .3 * highlights.chosen.reduce((t, c) => t + c.value, 0) / highlights.chosen.length : .2);
     return { song, score: rating };
   }
-  function arrangeSkaBand({ band, sections, leadPlan, roles, lastChorus, add, sheet, vocal }) {
+  function arrangeSkaBand({ band, sections, leadPlan, roles, lastChorus, add, sheet, vocal, bassMotif }) {
     const leadRole = name => name === 'organ' || name === 'piano' ? 'keys' : name === 'guitar3' ? 'guitar' : name;
     let turn = 0;
+    const bassVerse = bassMotif ? sections.find(sec => sec.type === 'verse' && sec.bars >= 4) : null;
     for (const [index, sec] of sections.entries()) {
       if (roles.get(sec) === 'dub') continue;
       const intro = index === 0 || sec.type === 'intro';
@@ -1034,7 +1050,15 @@
       const line = sings ? 'answer' : intro || finale || roles.get(sec) === 'riff' ? 'riff' : sec.type === 'solo' ? 'lead' : 'theme';
       const solo = !vocal ? intro || finale || slots.length > 0 : !sings || ensemble || sec.type === 'chorus' || turn % 2 === 0;
 
-      if (solo) {
+      if (bassMotif && (index === 0 || sec === bassVerse)) {
+        sec.lines = { ...sec.lines, bass: 'riff' };
+        sec.leads = [[0, sec.bars, 'bass']];
+        if (sec === bassVerse) add(sec, 'trombone', { line: 'riff-tail', length: 4 });
+      } else if (bassMotif && sec.type === 'chorus') {
+        add(sec, 'trombone', { line: 'riff' });
+        sec.leads = [[0, sec.bars, 'trombone']];
+        sec.volumes = { ...sec.volumes, trombone: 2 };
+      } else if (solo) {
         if (ensemble) {
           sec.texture = sec === lastChorus ? 'harmony' : 'unison';
           for (const instrument of band.leads) add(sec, instrument, { line, offset, length });
@@ -1261,7 +1285,7 @@
     }
     return best.plan;
   }
-  function chooseForm({ key, style, bpm, target, r, recent = [], vary = true, vocal = true }) {
+  function chooseForm({ key, style, bpm, target, r, recent = [], vary = true, vocal = true, preferredForm }) {
     const fast = bpm >= 160, punk = style === 'punk', pick = list => list[Math.floor(r() * list.length)];
     const lengths = {
       I: fast ? [4, 4, 8] : [4, 8, 8], V: fast ? [8, 16, 16] : [8, 8, 16], P: fast ? [4, 8] : [4, 4, 8], C: fast ? [8, 16, 16] : [8, 8, 16],
@@ -1282,6 +1306,8 @@
         .filter(t => !(key === 'rocksteady' || key === 'bossreggae') || !t.includes('R'));
       templates = [...templates, ...new Set(corpus)];
     }
+    if (preferredForm === 'dub') templates = templates.filter(t => t.includes('DC'));
+    else if (preferredForm === 'early-chorus') templates = [...new Set([...templates, 'ICVCVSCCO', 'ICVCVCSCO'])];
     const seconds = plan => plan.reduce((t, [, bars]) => t + bars * 240 / bpm, 0);
     const candidates = [];
     for (let k = 0; k < 160; k++) {
@@ -1289,6 +1315,11 @@
       // Cada tipus de secció té la mateixa llargada a tota la cançó (com en una cançó real).
       // K i R porten un paper especial: pont trencat a mig temps i riff curt entre blocs.
       const plan = [...template].map(token => [FORM_TYPES[token], sizes[token] ??= pick(lengths[token]), ...(FORM_ROLES[token] ? [FORM_ROLES[token]] : [])]);
+      const opensWithChorus = preferredForm === 'early-chorus' && template.startsWith('IC');
+      if (opensWithChorus && !vocal) {
+        plan[0][1] = 4;
+        plan[1][1] = 4;
+      }
       // De vegades l'última tornada és doble (el doble de llarga), per acabar amb força.
       // (La tornada de veritat, no el tag; i les formes AABA no en tenen.)
       if (r() < .25) { const last = plan.map(([t, , role]) => role ? '' : t).lastIndexOf('chorus'); if (last >= 0 && plan[last][1] <= 16) plan[last] = ['chorus', plan[last][1] * 2]; }
@@ -1298,7 +1329,7 @@
       // Dins de ±20 s de la durada demanada, qualsevol forma serveix: així no guanya sempre la mateixa.
       // Més de 45 s lluny de la durada demanada ja no compensa. Al punk, repetir forma pesa més.
       const off = Math.abs(time - target);
-      candidates.push({ plan, penalty, template, score: Math.max(0, off - 20) / 30 + Math.max(0, off - 45) / 8 + (punk ? 6 : 4) * penalty + r() * .6 });
+      candidates.push({ plan, penalty, template, score: Math.max(0, off - 20) / 30 + Math.max(0, off - 45) / 8 + (punk ? 6 : 4) * penalty + r() * .6 - (opensWithChorus ? 1.05 : 0) });
     }
     // Si cap forma no encaixa amb la durada, la clàssica ajustada.
     if (!candidates.length) {
@@ -1579,10 +1610,14 @@
   // L'«empremta» d'una cançó: el que fa que dues cançons sonin semblants.
   function fingerprintOf(engine, song) {
     const st = song?.settings || {};
-    let riff = null;
-    try { riff = JSON.stringify(engine.composeRiff(st.seed >>> 0, st.style === 'punk', st.subgenre).rhythm); } catch { /* sense riff */ }
+    let riff = null, riffContour;
+    try {
+      const phrase = engine.composeRiff(st.seed >>> 0, st.style === 'punk', st.subgenre, st.skaArrangement);
+      riff = JSON.stringify(phrase.rhythm);
+      if (phrase.motif) riffContour = phrase.steps.slice(1, 4).join(',');
+    } catch { /* sense riff */ }
     return { subgenre: st.subgenre, style: st.style, bandProfile: st.bandProfile, key: `${st.tonic}:${st.mode}`, bpm: st.bpm, drums: st.groove?.drums, bass: st.groove?.bass, guitar: st.groove?.guitar,
-      riff, verse: song?.harmony?.verse, chorus: song?.harmony?.chorus, opening: song?.edges?.opening, closing: song?.edges?.closing,
+      riff, riffContour, verse: song?.harmony?.verse, chorus: song?.harmony?.chorus, opening: song?.edges?.opening, closing: song?.edges?.closing,
       // (Els acords de l'estrofa i la tornada, en graus: amb la harmonia v3 n'hi ha prou amb la versió per saber-los.)
       ...(st.harmony === 3 ? progressionPrint(engine, song) : {}) };
   }
@@ -1604,7 +1639,7 @@
     return recent.slice(0, 12).reduce((total, other, i) => {
       if (!other) return total;
       const sameSub = print.subgenre && print.subgenre === other.subgenre;
-      const score = 5 * same(print.riff, other.riff) + same(print.key, other.key) + (Math.abs((print.bpm || 0) - (other.bpm || 0)) <= 4 ? .5 : 0)
+      const score = 5 * same(print.riff, other.riff) + 1.4 * same(print.riffContour, other.riffContour) + same(print.key, other.key) + (Math.abs((print.bpm || 0) - (other.bpm || 0)) <= 4 ? .5 : 0)
         + .4 * same(print.drums, other.drums) + .4 * same(print.bass, other.bass) + .3 * same(print.guitar, other.guitar)
         + (sameSub ? .7 * same(print.verse, other.verse) + .9 * same(print.chorus, other.chorus) : 0)
         + .3 * same(print.opening, other.opening) + .3 * same(print.closing, other.closing)
