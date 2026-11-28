@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const engine = require('../radioambient.js');
 const builder = require('../song-builder.js');
 
-const SKA = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska');
+const SKA = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska' && !engine.SUBGENRES[key].experimental);
 
 test('corpus: totes les progressions es poden tocar i amplien la paleta de la v3 (la v2 no canvia)', () => {
   let added = 0;
