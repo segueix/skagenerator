@@ -204,13 +204,14 @@
   // filler: cal una cançó per omplir la cua mentre Umidaji en canta una altra (o no hi ha banc de veu).
   function chooseSong(filler = false) {
     const choice = pickSong(filler);
-    if (activeFavorite()) favoriteTurn = choice.song.settings.subgenre !== favorite;
+    if (activeFavorite()) favoriteTurn = !!engine.SUBGENRES[favorite]?.experimental || choice.song.settings.subgenre !== favorite;
     return choice;
   }
   function pickSong(filler) {
     // Torn del subgènere principal: només en sonen d'aquest; altrament, de qualsevol altre.
     const main = activeFavorite(), chosenStyle = batucadaStyle();
-    const fits = e => chosenStyle ? e.subgenre === chosenStyle : !main || (favoriteTurn ? e.subgenre === main : e.subgenre !== main);
+    const pianoOnly = main === 'pianoska';
+    const fits = e => chosenStyle ? e.subgenre === chosenStyle : pianoOnly ? e.subgenre === main : !engine.SUBGENRES[e.subgenre]?.experimental && (!main || (favoriteTurn ? e.subgenre === main : e.subgenre !== main));
     const all = readHistory(), history = all.filter(fits), queued = [current?.id, ...queue.map(t => t.id), ...played.slice(-REPLAY_MEMORY)];
     // Amb prou repertori cantat, la cua s'omple amb cançons que t'han agradat i ja tenen veu.
     const repertoire = instrumental ? [] : history.filter(e => inStation(e.style) && e.vote === 1 && savedTakes.has(e.id));
@@ -486,7 +487,7 @@
           if (mine !== session) { URL.revokeObjectURL(track.url); break; }
           if (openingChoice?.id === track.id) {
             lastSubgenre = track.song.settings.subgenre;
-            if (activeFavorite()) favoriteTurn = lastSubgenre !== favorite;
+            if (activeFavorite()) favoriteTurn = !!engine.SUBGENRES[favorite]?.experimental || lastSubgenre !== favorite;
             openingChoice = null;
           }
           queue.push(track); failures = 0;
