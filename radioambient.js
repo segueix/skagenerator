@@ -3730,7 +3730,7 @@
         }
         if (part.lineModes) {
             const skaArrangement = settings.style === 'ska' ? settings.skaArrangement : undefined;
-            const riff = composeRiff(settings.seed >>> 0, settings.style === 'punk', settings.subgenre, skaArrangement);
+            const riff = composeRiff((skaArrangement === 1 ? settings.riffSeed ?? settings.seed : settings.seed) >>> 0, settings.style === 'punk', settings.subgenre, skaArrangement);
             const hook = () => realizeRiff(riff, chords, bars, ctx.scalePcs, 0, bars * 4, null, true, tonic);
             const spacing = riff.motif ? 1 + (settings.seed >>> 8) % 3 : 0;
             // (Els instruments de la base —orgue, piano, baix— no tenen capa: també poden portar una línia.)
