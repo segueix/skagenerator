@@ -18,7 +18,7 @@ test('acords per símbols: prestats, dominants secundàries i setenes', () => {
 
 test('cada subgènere fa servir el seu llenguatge harmònic', () => {
   const symbols = {};
-  for (const [key, sg] of Object.entries(engine.SUBGENRES)) {
+  for (const [key, sg] of Object.entries(engine.SUBGENRES).filter(([, sg]) => !sg.experimental)) {
     const [tonic, mode] = sg.keys[0], set = new Set();
     for (const type of ['verse', 'chorus', 'bridge']) for (let rev = 1; rev <= 5; rev++) {
       const spec = engine.composeSongPart({ seed: 3, style: sg.style, bpm: sg.bpm[0], tonic, mode, subgenre: key }, { type, bars: 4, energy: 60, revision: rev, instruments: ['bass'] });
@@ -61,7 +61,7 @@ test('el riff identifica la cançó: es repeteix, s’harmonitza i les respostes
 
 test('la cançó automàtica compon cançons senceres de 2 a 4 minuts per a cada subgènere', () => {
   const titles = new Set(), fingerprints = new Set();
-  for (const key of Object.keys(engine.SUBGENRES)) for (const [seed, minutes] of [[11, 2], [22, 3], [33, 4]]) {
+  for (const key of Object.keys(engine.SUBGENRES).filter(k => !engine.SUBGENRES[k].experimental)) for (const [seed, minutes] of [[11, 2], [22, 3], [33, 4]]) {
     const song = builder.createAutoSong(engine, key, { seed, minutes });
     const seconds = song.sections.reduce((t, s) => t + s.bars * 240 / (s.bpm || song.settings.bpm), 0);
     assert(seconds >= 110 && seconds <= 255, `${key} ${minutes} min: ${seconds.toFixed(0)} s`);
@@ -184,7 +184,7 @@ test('la cançó automàtica tria la millor de diverses candidates i fa créixer
 
 test('la cançó automàtica fa servir els recursos especials amb mesura i als millors moments', () => {
   const counts = {};
-  for (const key of Object.keys(engine.SUBGENRES)) for (let seed = 1; seed <= 6; seed++) for (const minutes of [2, 4]) {
+  for (const key of Object.keys(engine.SUBGENRES).filter(k => !engine.SUBGENRES[k].experimental)) for (let seed = 1; seed <= 6; seed++) for (const minutes of [2, 4]) {
     const song = builder.createAutoSong(engine, key, { seed: seed * 13 + minutes, minutes });
     const seconds = song.sections.reduce((t, s) => t + s.bars * 240 / (s.bpm || song.settings.bpm), 0);
     const stops = song.sections.filter(s => s.ending === 'stop'), silent = song.sections.filter(s => ['break', 'silence'].includes(s.ending));
@@ -241,7 +241,7 @@ test('comentaris de les cançons i informe exportable per analitzar-les', () => 
 
 test('millores dels comentaris: transicions suaus, guitarra 2, varietat al punk i compensació de volum', () => {
   // Canvis de tempo de la cançó automàtica: com a molt un 7 % (abans hi havia salts del 35 %).
-  for (const key of Object.keys(engine.SUBGENRES)) for (let seed = 1; seed <= 4; seed++) {
+  for (const key of Object.keys(engine.SUBGENRES).filter(k => !engine.SUBGENRES[k].experimental)) for (let seed = 1; seed <= 4; seed++) {
     const song = builder.createAutoSong(engine, key, { seed: seed * 17 });
     for (const sec of song.sections) if (sec.bpm) assert(Math.abs(sec.bpm / song.settings.bpm - 1) <= .071, `${key}: ${sec.type} a ${sec.bpm} (cançó ${song.settings.bpm})`);
     // Una intro on la bateria no toca: entra a l'últim compàs amb un redoble.
@@ -282,7 +282,7 @@ test('millores dels comentaris: transicions suaus, guitarra 2, varietat al punk 
 });
 
 test('la cançó automàtica deixa triar la tonalitat entre les del subgènere', () => {
-  for (const [key, sg] of Object.entries(engine.SUBGENRES)) {
+  for (const [key, sg] of Object.entries(engine.SUBGENRES).filter(([, sg]) => !sg.experimental)) {
     assert(sg.keys.length >= 4, `${key}: diverses tonalitats`);
     for (const [tonic, mode] of sg.keys) {
       assert(sg.harmony[mode], `${key}: hi ha acords per al mode ${mode}`);
@@ -475,7 +475,7 @@ test('el piano té canal propi, cinc patrons diferents i no trepitja les preses 
 });
 
 test('el baix protagonista queda clarament per sota de la veu solista i els vents', () => {
-  for (const key of Object.keys(engine.SUBGENRES)) for (const seed of [5, 60, 700]) {
+  for (const key of Object.keys(engine.SUBGENRES).filter(k => !engine.SUBGENRES[k].experimental)) for (const seed of [5, 60, 700]) {
     const { settings } = builder.createAutoSong(engine, key, { minutes: 2, seed, recent: [], liked: [] });
     const ska = settings.style === 'ska';
     assert.equal(settings.volumes.vocal, ska ? 3 : 2);

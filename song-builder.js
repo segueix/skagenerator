@@ -2,9 +2,10 @@
   // Les lletres automàtiques (lyrics.js) s'obtenen del mòdul de Node o de la pàgina.
   const lyrics = () => (typeof module !== 'undefined' && module.exports ? require('./lyrics.js') : root.SkaLyrics);
   const bands = () => (typeof module !== 'undefined' && module.exports ? require('./ska-bands.js') : root.SkaBands);
-  const api = factory(lyrics, bands);
+  const piano = () => (typeof module !== 'undefined' && module.exports ? require('./piano-ska.js') : root.SkaPianoSka);
+  const api = factory(lyrics, bands, piano);
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SkaSongBuilder = api;
-})(typeof self !== 'undefined' ? self : this, function (lyricsModule, bandsModule) {
+})(typeof self !== 'undefined' ? self : this, function (lyricsModule, bandsModule, pianoModule) {
   'use strict';
   // Cançó automàtica: a partir d'un subgènere, compon una cançó sencera de
   // 2 a 4 minuts (estructura, harmonia, arranjament, riff, respostes, canvis
@@ -2047,6 +2048,7 @@
   }
 
   function createAutoSong(engine, key, options = {}) {
+    if (key === 'pianoska') return pianoModule().createSong(engine, lineScore, options);
     const seed = (options.seed >>> 0) || 1, candidates = Math.max(1, Math.min(6, options.candidates ?? 3));
     // Empremtes de les últimes cançons (es calculen un sol cop per a tots els candidats).
     const recentPrints = options.recentPrints || (options.recent || []).map(entry => entry?.song ? fingerprintOf(engine, entry.song) : null);

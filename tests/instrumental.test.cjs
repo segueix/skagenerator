@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const engine = require('../radioambient.js');
 const builder = require('../song-builder.js');
 
-const SKA = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska');
+const SKA = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska' && !engine.SUBGENRES[key].experimental);
 const LEADS = ['trumpet', 'sax', 'trombone'];
 const inside = (clip, sec) => clip.start < sec.start + sec.bars && sec.start < clip.start + clip.bars;
 

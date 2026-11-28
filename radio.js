@@ -245,7 +245,7 @@
     // A l'emissora Ska-Punk els dos estils s'alternen (tres de cada quatre vegades canvia d'estil).
     const lastStyle = engine.SUBGENRES[lastSubgenre]?.style;
     const style = main && favoriteTurn ? engine.SUBGENRES[main].style : station !== 'mix' ? station : !lastStyle ? pickOne(['ska', 'punk']) : Math.random() < .75 ? (lastStyle === 'ska' ? 'punk' : 'ska') : lastStyle;
-    const keys = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === style && (!main || favoriteTurn || key !== main));
+    const keys = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === style && !engine.SUBGENRES[key].experimental && (!main || favoriteTurn || key !== main));
     const fresh = keys.filter(key => key !== lastSubgenre);
     const subgenre = main && favoriteTurn ? main : pickOne(fresh.length ? fresh : keys);
     // Les que ja esperen torn també compten com a recents.
@@ -710,7 +710,7 @@
     }));
   }
   async function generateMelodyTest() {
-    const subgenres = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska');
+    const subgenres = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska' && !engine.SUBGENRES[key].experimental);
     const key = $('melody-genre').value || pickOne(subgenres);
     closeMelodyTest();
     showMelodyForm(null);
@@ -1597,7 +1597,7 @@
   $('radio-play').addEventListener('click', togglePlay);
   $('radio-skip').addEventListener('click', skip);
   $('radio-retry').addEventListener('click', () => { failures = 0; setPrep({ stage: 'compose', value: 0 }); if (waiting) playSilence(); fill(session); });
-  for (const [key, info] of Object.entries(engine.SUBGENRES)) if (info.style === 'ska') $('melody-genre').append(new Option(info.name, key));
+  for (const [key, info] of Object.entries(engine.SUBGENRES)) if (info.style === 'ska' && !info.experimental) $('melody-genre').append(new Option(info.name, key));
   $('melody-open').addEventListener('click', () => showMelodyTest());
   $('melody-new').addEventListener('click', generateMelodyTest);
   $('melody-response').addEventListener('submit', event => { event.preventDefault(); saveMelodyResponse(); });
