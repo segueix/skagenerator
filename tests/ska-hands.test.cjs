@@ -125,7 +125,14 @@ test('guitarra d\'skank amb acords gravats: amb el banc de guitarres, l\'acord s
   const spec = engine.composeSongPart({ ...settings, instruments: ['guitar'] }, { type: 'verse', bars: 8, energy: 70, revision: 1 });
   const perf = createPerformance(spec, { chords: true });
   const chordChannels = perf.channels.filter(c => c.bank === 6);
-  assert.deepEqual(chordChannels.map(c => c.program), [0, 1, 2, 3]);
+  assert.deepEqual(chordChannels.map(c => c.program), [0, 0, 1, 1, 2, 2, 3, 3]);
+  // Mai no es tallen: cada acord sona com a mínim els 650 ms de la mostra, i cap no talla un altre de la mateixa mostra.
+  const ons = new Map();
+  for (const e of perf.events) if (chordChannels.some(c => c.channel === e.channel)) {
+    const k = `${e.channel}:${e.note}`;
+    if (e.type === 'on') { assert(!ons.has(k), 'dues notes iguals alhora'); ons.set(k, e.time); }
+    else if (e.type === 'off' && ons.has(k)) { assert(e.time - ons.get(k) >= .649, `acord tallat: ${(e.time - ons.get(k)).toFixed(3)} s`); ons.delete(k); }
+  }
   const hits = perf.events.filter(e => e.type === 'on' && chordChannels.some(c => c.channel === e.channel));
   assert(hits.length >= 16, 'toca els acords');
   for (const e of hits) {

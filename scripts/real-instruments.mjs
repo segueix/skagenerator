@@ -485,9 +485,10 @@ export function polishChord(input, rate) {
     const a = Math.abs(data[i]); ef = Math.max(a, ef * fast); es = es * slow + a * (1 - slow);
     data[i] *= Math.min(10 ** (4 / 20), Math.max(1, 1 + (ef - es) / (es + 1e-4) * .5));
   }
-  // Cua: a partir de 180 ms s'apaga en 120 ms.
-  const from = Math.round(rate * .18), len = Math.round(rate * .12);
-  for (let i = from; i < data.length; i++) data[i] *= Math.max(0, 1 - (i - from) / len);
+  // Cua: la ressonància natural de la mostra sencera (650 ms); només els últims 30 ms s'apaguen, per no fer clic.
+  // (Abans s'apagava a partir de 180 ms: l'acord tallat sonava distorsionat.)
+  const len = Math.min(data.length, Math.round(rate * .03));
+  for (let i = 0; i < len; i++) data[data.length - 1 - i] *= i / len;
   return data;
 }
 function buildSkankChords(bank, spec, log) {

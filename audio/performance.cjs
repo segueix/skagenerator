@@ -123,10 +123,14 @@ function createPerformance(spec, options = {}) {
   // (options.chords): la guitarra rítmica per defecte de l'ska toca l'acord sencer de la mostra en lloc de les cordes
   // soltes. Un canal per tipus (major, menor, 7 i m7); la resta d'acords continuen amb les cordes soltes.
   const SKANK_CHORDS = !!options.chords && !punk && !misfits && !chosen('guitar') && spec.style === 'ska' && has('guitar');
-  const CHORD_CHANNEL = {};
+  const CHORD_CHANNEL = {}, SKANK_CHORD_SECONDS = .65, chordChannels = new Set(), chordRinging = new Map();
+  // (Dos canals per tipus: si un acord encara sona quan arriba el següent amb la mateixa mostra, el nou va a l'altre
+  // canal i cap dels dos no es talla.)
   if (SKANK_CHORDS) ['maj', 'min', '7', 'm7'].forEach((quality, program) => {
-    const channel = PIANO + 12 + program;
-    channels.push({ ...patch(channel, [6, program], 42, 127), reverb: 30, tone: 'skankAcord' }); instrumentOf[channel] = 'guitar'; CHORD_CHANNEL[quality] = channel;
+    CHORD_CHANNEL[quality] = [PIANO + 12 + program, PIANO + 16 + program];
+    for (const channel of CHORD_CHANNEL[quality]) {
+      channels.push({ ...patch(channel, [6, program], 42, 127), reverb: 30, tone: 'skankAcord' }); instrumentOf[channel] = 'guitar'; chordChannels.add(channel);
+    }
   });
   // Ska: secció de vents doblada. Cada vent té un segon músic (trompeta 2, trombó 2 i saxo 2) que
   // toca la mateixa frase una tercera diatònica per sota, una mica més fluix i obert a l'altre costat:
@@ -331,19 +335,22 @@ function createPerformance(spec, options = {}) {
   let bypassBreaks = false;
   function play(channel, pitch, start, duration, velocity, jitter, exact) {
     if (start >= spec.seconds || !audible(channel, start) || silentBand(channel, start)) return;
+    // (Els acords gravats de l'ska no es tallen mai: ni per una aturada, ni pel final de la secció, ni per un tall.)
+    const whole = chordChannels.has(channel);
+    if (whole) duration = Math.max(duration, SKANK_CHORD_SECONDS);
     if (!bypassBreaks) for (const window of breaks) {
       if (keepsPlaying(channel, window)) continue;
       if (start >= window.from - .005 && start < window.to - .005) return;
-      if (start < window.from && start + duration > window.from) duration = Math.max(.02, window.from - start - .01);
+      if (!whole && start < window.from && start + duration > window.from) duration = Math.max(.02, window.from - start - .01);
     }
-    if (spec.stopAt !== undefined && channel !== 9 && channel !== 10 && start < spec.stopAt) duration = Math.min(duration, spec.stopAt - start);
+    if (!whole && spec.stopAt !== undefined && channel !== 9 && channel !== 10 && start < spec.stopAt) duration = Math.min(duration, spec.stopAt - start);
     const guitarTake = takeChannels.get(channel);
-    if (guitarTake) duration = Math.min(duration, guitarTake.to * bar - start);
+    if (guitarTake && !whole) duration = Math.min(duration, guitarTake.to * bar - start);
     // jitter 0 = instrument electrònic, a temps exacte.
     // Humanització 0 = quantitzat: temps i força exactes, com una caixa de ritmes.
     const shift = jitter === 0 || !human ? 0 : humanTime(channel, pitch, start);
     const at = Math.max(0, Math.min(spec.seconds - .02, start + shift));
-    const end = Math.min(spec.seconds - .005, at + Math.max(.025, duration));
+    const end = whole ? at + duration : Math.min(spec.seconds - .005, at + Math.max(.025, duration));
     const midi = Math.max(0, Math.min(127, Math.round(pitch)));
     const vel = Math.max(1, Math.min(127, Math.round(exact ? velocity
       : !human ? velocity * energy : humanVelocity(channel, midi, start, velocity * energy))));
@@ -543,14 +550,20 @@ function createPerformance(spec, options = {}) {
       const jitter = shape && human ? (extraRandom() - .5) * .008 * human : 0;
       const duration = ending ? bar * .75 : punk ? punkLength(t, beat * (restrained ? .23 : .46)) : beat * shape.length * (band?.stroke ?? 1);
       const force = punk ? punkForce(t, hit, 100, 76) : ending ? 90 : Math.round(shape.force + (soft ? -6 : 0) + (human ? (extraRandom() - .5) * 8 * human : 0));
-      // Acord gravat (si n'hi ha del seu tipus): la mostra sencera, alternant les dues variants; el cop sec dura com a mínim
-      // 110 ms (el que recomana el paquet) i l'apagat és un cop molt curt i fluix.
+      // Acord gravat (si n'hi ha del seu tipus): la mostra sencera, alternant les dues variants. Mai no es talla: sona com a
+      // mínim els 650 ms de la mostra (tallat, sonava distorsionat); l'apagat és el mateix cop, més fluix.
       const sounding = t >= 2 && chord.half ? chord.half : chord;
       const quality = SKANK_CHORDS && !ending ? chordQuality(sounding) : null;
       if (quality) {
-        const key = ((b + hit) % 2 ? 60 : 48) + ((sounding.root % 12) + 12) % 12;
-        const length = stroke === 'apagat' ? .045 : Math.max(.11 * (band?.stroke ?? 1), duration);
-        note(CHORD_CHANNEL[quality], key, t0 + t * beat + jitter, length, stroke === 'apagat' ? force - 14 : force);
+        // (Les dues variants s'alternen; si la que toca encara sona —ritmes ràpids—, la mateixa mostra no es torna a
+        // disparar a sobre seu: es fa servir l'altra.)
+        const pc = ((sounding.root % 12) + 12) % 12, at = t0 + t * beat + jitter;
+        const length = Math.max(SKANK_CHORD_SECONDS, duration), first = ((b + hit) % 2 ? 60 : 48) + pc, second = first >= 60 ? first - 12 : first + 12;
+        // La variant que toca i, si encara sona, l'altra; i si totes dues sonen, al segon canal (la que acaba abans, si no n'hi ha cap de lliure).
+        const options = CHORD_CHANNEL[quality].flatMap(channel => [first, second].map(key => ({ channel, key, until: chordRinging.get(`${channel}:${key}`) ?? -1 })));
+        const choice = options.find(o => o.until <= at - .01) || options.reduce((a, o) => o.until < a.until ? o : a);
+        chordRinging.set(`${choice.channel}:${choice.key}`, at + length + .05);
+        note(choice.channel, choice.key, at, length, stroke === 'apagat' ? force - 14 : force);
         return;
       }
       if (punk || ending) strum(0, pitches, t0 + t * beat + jitter, duration, force, .007);
