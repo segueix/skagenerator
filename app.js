@@ -123,7 +123,7 @@
   const pick = n => random32() % n;
 
   const newSong = () => ({ version: 3, title: 'Nova cançó', clips: [],
-    settings: { style: 'ska', bpm: 128, tonic: 0, mode: 'major', seed: newSeed(), bars: 64, timbres: defaultTimbres(), groove: defaultGroove(), baseVolume: defaultBaseVolume() },
+    settings: { style: 'ska', bpm: 128, tonic: 0, mode: 'major', ...(seed => ({ seed, riffSeed: seed }))(newSeed()), bars: 64, timbres: defaultTimbres(), groove: defaultGroove(), baseVolume: defaultBaseVolume() },
     base: { instruments: baseDefaults('ska'), revision: 1, generated: false }, harmony: {}, sections: [] });
 
   // Els projectes de la versió per parts es converteixen en seccions
@@ -194,7 +194,7 @@
     if (st.countIn !== undefined && typeof st.countIn !== 'boolean') fail('Configuració no vàlida');
     if (st.bandProfile !== undefined && (st.style !== 'ska' || !builder.bandName(st.bandProfile))) delete st.bandProfile;
     if (st.style !== 'ska' || st.skaArrangement !== 1) delete st.skaArrangement;
-    if (st.skaArrangement !== 1 || !Number.isInteger(st.riffSeed) || st.riffSeed < 1 || st.riffSeed > 4294967295) delete st.riffSeed;
+    if (st.riffSeed !== undefined && (!Number.isInteger(st.riffSeed) || st.riffSeed < 1 || st.riffSeed > 4294967295)) delete st.riffSeed;
     if (st.saturation !== undefined && (st.style !== 'ska' || !Number.isFinite(st.saturation) || st.saturation < 0 || st.saturation > 1.25)) delete st.saturation;
     if (st.guitars !== undefined && ![1, 2, 3].includes(st.guitars)) fail('Configuració no vàlida');
     // Idioma de la lletra (per comptar síl·labes): català per defecte o anglès.
@@ -1281,7 +1281,7 @@
     const style = $('song-style').value, profile = STYLES[style];
     if (id === 'song-style') {
       song.settings = { ...st, style, bpm: profile.bpm.default, groove: defaultGroove() };
-      delete song.settings.subgenre; delete song.settings.swing; delete song.settings.bandProfile; delete song.settings.saturation; delete song.settings.skaArrangement; delete song.settings.riffSeed;
+      delete song.settings.subgenre; delete song.settings.swing; delete song.settings.bandProfile; delete song.settings.saturation; delete song.settings.skaArrangement;
       if (!profile.keys.some(([k, m]) => k === st.tonic && m === st.mode)) [song.settings.tonic, song.settings.mode] = profile.keys[0];
       applyBase(baseDefaults(style));
       song.settings.bars = Math.min(song.settings.bars, Math.floor(MAX_SECONDS / barSeconds()));
