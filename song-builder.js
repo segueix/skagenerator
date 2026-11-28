@@ -403,6 +403,9 @@
     // (Ska: harmony 3: les progressions de la v2 —acords partits i girs de final de frase— i les del corpus de 50 cançons; vegeu radioambient.js.)
     const settings = { style: sg.style, subgenre: key, ...(sg.style === 'ska' ? { harmony: 3, skaArrangement: 1 } : {}), bpm, tonic, mode, seed: (seed * 2654435761 >>> 0) || 7, bars: 0, swing: sg.swing || 0,
       timbres: { guitar: 'auto', bass: 'auto', drums: 'auto', trumpet: 'auto', trombone: 'auto', vocal: 'auto', ...(sg.timbres || {}) }, groove };
+    // La llavor del riff de la cançó, desada explícitament (la mateixa que la de la cançó: sona igual): així cada cançó i
+    // cada exportació diuen quin riff fa, i les proves de melodia el poden comparar amb el de les variants.
+    settings.riffSeed = settings.seed;
     const band = bandsModule().get(options.bandProfile);
     if (band) {
       settings.bandProfile = options.bandProfile;
@@ -1612,7 +1615,7 @@
     const st = song?.settings || {};
     let riff = null, riffContour;
     try {
-      const phrase = engine.composeRiff((st.skaArrangement === 1 ? st.riffSeed ?? st.seed : st.seed) >>> 0, st.style === 'punk', st.subgenre, st.skaArrangement);
+      const phrase = engine.composeRiff((st.riffSeed ?? st.seed) >>> 0, st.style === 'punk', st.subgenre, st.skaArrangement);
       riff = JSON.stringify(phrase.rhythm);
       if (phrase.motif) riffContour = phrase.steps.slice(1, 4).join(',');
     } catch { /* sense riff */ }
