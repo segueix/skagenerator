@@ -1612,7 +1612,7 @@
     const st = song?.settings || {};
     let riff = null, riffContour;
     try {
-      const phrase = engine.composeRiff(st.seed >>> 0, st.style === 'punk', st.subgenre, st.skaArrangement);
+      const phrase = engine.composeRiff((st.skaArrangement === 1 ? st.riffSeed ?? st.seed : st.seed) >>> 0, st.style === 'punk', st.subgenre, st.skaArrangement);
       riff = JSON.stringify(phrase.rhythm);
       if (phrase.motif) riffContour = phrase.steps.slice(1, 4).join(',');
     } catch { /* sense riff */ }
@@ -2019,6 +2019,30 @@
   const isBatucadaSong = song => song?.settings?.timbres?.drums === 'batucada' && Array.isArray(song?.base?.instruments)
     && song.base.instruments.length === 1 && song.base.instruments[0] === 'drums' && !(song.clips || []).length;
 
+  // Candidats per comparar la melodia en una tornada real del mateix projecte.
+  function melodyTestVariants(engine, settings, part, bars, seed) {
+    const modes = Object.entries(part.lineModes || {}).filter(([, mode]) => mode === 'theme' || mode === 'riff');
+    if (!modes.length) return [];
+    const signatures = new Set(), variants = [];
+    for (let i = 0; i < 32 && variants.length < 3; i++) {
+      const riffSeed = ((seed + Math.imul(i, 2654435761)) >>> 0) || 1;
+      const spec = engine.composeSongPart({ ...settings, riffSeed }, part);
+      const notes = Object.fromEntries(modes.flatMap(([instrument]) => {
+        const ranges = spec.ranges[instrument] || [[0, bars]];
+        const line = spec.lines[instrument]?.filter(([bar]) => bar < bars && ranges.some(([start, end]) => bar >= start && bar < end));
+        return line?.length ? [[instrument, line]] : [];
+      }));
+      // Busquem inicis diferents que se sentin dins del fragment, encara que després coincideixin en la cadència.
+      const opening = Object.values(notes).flatMap(line => line.filter(([bar]) => bar < 2));
+      if (opening.length < 3) continue;
+      const signature = JSON.stringify(opening.map(([bar, beat, pitch]) => [bar, beat, pitch]));
+      if (signatures.has(signature)) continue;
+      signatures.add(signature);
+      variants.push({ riffSeed, notes });
+    }
+    return variants;
+  }
+
   function createAutoSong(engine, key, options = {}) {
     const seed = (options.seed >>> 0) || 1, candidates = Math.max(1, Math.min(6, options.candidates ?? 3));
     // Empremtes de les últimes cançons (es calculen un sol cop per a tots els candidats).
@@ -2032,5 +2056,5 @@
     }
     return best.song;
   }
-  return { bandName, extractVoiceRhythm, voiceOpening, openingBars, OPENING_RHYTHMS, OPENING_WHISTLES, openingFrom, LEAD_ROLES, LEAD_SHARE, WIND_ROLES, windShareOf, BATUCADA_STYLES, createBatucadaSong, isBatucadaSong, PUNK_LEAD_GUITARS, fingerprintOf, noveltyPenalty, createAutoSong, balanceProminentBass, parseLyricsSheet, lyricsPlan, GUITAR_SETUPS, lyricsTemplate, phrasesOf, chooseForm, formSimilarity, designEdges, planHighlights, reinforceSlowdowns, densityBoost, sectionWeight, cleanComments, feedbackReport, describeSong, COMMENT_TAGS, COMMENT_MOODS, lineScore, harmonyScore, OPENINGS, CLOSINGS, MIDDLES, MELODIC };
+  return { bandName, extractVoiceRhythm, voiceOpening, openingBars, OPENING_RHYTHMS, OPENING_WHISTLES, openingFrom, LEAD_ROLES, LEAD_SHARE, WIND_ROLES, windShareOf, BATUCADA_STYLES, createBatucadaSong, isBatucadaSong, PUNK_LEAD_GUITARS, fingerprintOf, noveltyPenalty, createAutoSong, balanceProminentBass, parseLyricsSheet, lyricsPlan, GUITAR_SETUPS, lyricsTemplate, phrasesOf, chooseForm, formSimilarity, melodyTestVariants, designEdges, planHighlights, reinforceSlowdowns, densityBoost, sectionWeight, cleanComments, feedbackReport, describeSong, COMMENT_TAGS, COMMENT_MOODS, lineScore, harmonyScore, OPENINGS, CLOSINGS, MIDDLES, MELODIC };
 });

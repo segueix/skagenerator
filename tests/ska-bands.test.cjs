@@ -102,3 +102,27 @@ test('el 2-tone presenta una tornada curta i el dub reserva un compàs al baix',
   const firstBeat = createPerformance(spec).events.filter(e => e.type === 'on' && e.time >= (spec.bars - 1) * 4 * spec.beat);
   assert.ok(firstBeat.length > 0 && firstBeat.every(e => e.channel === 2));
 });
+
+test('una prova compara tres riffs sobre els mateixos acords, baix i bateria', () => {
+  const settings = {
+    style: 'ska', subgenre: 'twotone', skaArrangement: 1, tonic: 0, mode: 'major',
+    harmony: 3, picks: { chorus: 0 }, bpm: 144, seed: 17
+  };
+  const part = {
+    type: 'chorus', bars: 8, energy: 90, revision: 1,
+    instruments: ['bass', 'drums', 'guitar', 'sax'], lineModes: { sax: 'theme' },
+    ranges: { sax: [[0, 4]] }
+  };
+  const variants = builder.melodyTestVariants(engine, settings, part, 6, 729);
+  assert.equal(variants.length, 3);
+  assert.equal(new Set(variants.map(variant => JSON.stringify(variant.notes.sax))).size, 3);
+  assert.deepEqual(variants, builder.melodyTestVariants(engine, settings, part, 6, 729));
+  const original = engine.composeSongPart(settings, part);
+  for (const variant of variants) {
+    const edited = engine.composeSongPart({ ...settings, riffSeed: variant.riffSeed }, part);
+    assert.deepEqual(edited.chords, original.chords);
+    assert.deepEqual(edited.drumLine, original.drumLine);
+    assert.deepEqual(edited.bassLine, original.bassLine);
+    assert.deepEqual(edited.lines.sax.filter(([bar]) => bar < 4), variant.notes.sax);
+  }
+});

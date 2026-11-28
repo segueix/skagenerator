@@ -63,6 +63,20 @@ html:not(.radio-on) .radio { display: none; }
 .radio-screen { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: 8px max(18px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
 
+.melody-open { align-self: flex-start; }
+.radio-melody { width: 100%; max-width: 720px; margin: 0 auto; }
+.radio-melody h2 { font: 400 clamp(26px, 6vw, 36px)/1.1 'Archivo Black', 'Manrope', sans-serif; }
+.radio-melody p { color: var(--r-muted); }
+.melody-actions, .melody-fragments { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.melody-actions > label, #melody-response > label { display: grid; gap: 6px; }
+.radio-melody select, .radio-melody textarea { background: var(--r-card); color: inherit; border: 1px solid var(--r-line); border-radius: 12px; padding: 10px; min-height: 44px; max-width: 100%; }
+.melody-fragments > button { flex: 1 1 108px; }
+.radio-melody button[aria-pressed="true"] { border-color: var(--st); }
+#melody-audio { width: 100%; margin-top: 10px; }
+#melody-response { display: grid; gap: 12px; margin: 16px 0; }
+#melody-status { min-height: 1.4em; }
+#melody-history-actions { grid-template-columns: 1fr; }
+
 /* Inici: tria d'emissora */
 .radio-home { display: flex; flex-direction: column; gap: 14px; max-width: 880px; width: 100%; margin: 0 auto; }
 .radio-kicker { margin: 6px 0 0; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: var(--r-muted); }

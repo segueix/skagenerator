@@ -121,6 +121,7 @@
   // i així la ràdio té marge per no quedar-se sense música.
   const AHEAD = 2;
   let station = null, session = 0, current = null, queue = [], waiting = false, filling = false, failures = 0, retryTimer = null, releaseLock = null;
+  let openingChoice = null;
   let sinceReplay = REPLAY_EVERY, lastSubgenre = null, played = [], prep = null, userPaused = false, needsTap = false;
 
   // ── Cançons cantades ──────────────────────────────────────────────────
@@ -313,9 +314,9 @@
     return { ...choice, sung: true, voiceTimbre: sung.voiceTimbre, seconds: Number(sung.seconds) || at, timeline, url: URL.createObjectURL(blob) };
   }
 
-  function renderPlan(song) {
+  function renderPlan(song, segments = studio.segmentsOf(song)) {
     let at = 0;
-    return studio.segmentsOf(song).map(seg => {
+    return segments.map(seg => {
       const spec = engine.composeSongPart(song.settings, studio.partFor(song, seg)), bpm = seg.section?.bpm ?? song.settings.bpm;
       const frames = Math.round(seg.bars * 240 / bpm * RATE), lyrics = seg.section?.lyrics?.trim();
       const vocal = !!lyrics && spec.instruments.includes('vocal') && !!spec.lines?.vocal?.length;
@@ -398,7 +399,7 @@
     if (!active()) throw CANCELLED;
     const controller = new AbortController();
     generationController = controller;
-    const choice = chooseSong(!canSing()), song = choice.song;
+    const choice = openingChoice || chooseSong(!canSing()), song = choice.song;
     const progress = (stage, value) => setPrep({ stage, value, title: song.title });
     if (choice.sung) {
       progress('download', 0);
@@ -483,6 +484,11 @@
           const track = await prepare(mine);
           if (!track) continue;   // s'està cantant a part: arribarà a la cua quan estigui
           if (mine !== session) { URL.revokeObjectURL(track.url); break; }
+          if (openingChoice?.id === track.id) {
+            lastSubgenre = track.song.settings.subgenre;
+            if (activeFavorite()) favoriteTurn = lastSubgenre !== favorite;
+            openingChoice = null;
+          }
           queue.push(track); failures = 0;
           if (waiting) advance(); else renderPrep();
         } catch (error) {
@@ -540,14 +546,14 @@
     mediaMetadata(); renderPlayer(); renderHistory();
     fill(session);
   }
-  function chooseStation(style) {
+  function chooseStation(style, firstTrack = null) {
     if (!STATIONS[style]) return;
     cancelHistoryPlayback();
     studio.stop();
     generationController?.abort();
     parked?.controller.abort(); parked = null;
     session++; station = style; waiting = true; failures = 0; played = []; sinceReplay = REPLAY_EVERY; lastSubgenre = null; favoriteTurn = true;
-    dropTracks();
+    dropTracks(); openingChoice = firstTrack;
     // Mentre la ràdio està engegada, el navegador no ha de congelar la pàgina en segon pla.
     if (navigator.locks?.request && !releaseLock) navigator.locks.request('radiospam-on-air', () => new Promise(resolve => { releaseLock = resolve; })).catch(() => {});
     playSilence(); // dins del toc: desbloqueja el so per a tota la sessió
@@ -607,7 +613,7 @@
     parked?.controller.abort(); parked = null;
     cancelHistoryPlayback();
     if (!historyVoice && !bankImport) browserSinger?.dispose();
-    session++; station = null; waiting = false; onTrack = false;
+    session++; station = null; openingChoice = null; waiting = false; onTrack = false;
     clearTimeout(retryTimer); releaseLock?.(); releaseLock = null;
     audio.pause(); audio.removeAttribute('src'); audio.load();
     dropTracks(); showScreen('home');
@@ -641,10 +647,202 @@
     for (const [action, handler] of Object.entries(handlers)) { try { navigator.mediaSession.setActionHandler(action, handler); } catch {} }
   }
 
+  // ── Proves de melodia ──────────────────────────────────────────────
+  const MELODY_KEY = 'radiospam.melodyTests', MELODY_LABELS = ['A', 'B', 'C'];
+  const melodyAudio = $('melody-audio');
+  let melodyTest = null, memoryTests = null, melodyRequest = 0, fragment = null;
+  const fragmentUrls = new Map();
+  function readMelodyTests() {
+    if (memoryTests) return memoryTests;
+    try {
+      const entries = JSON.parse(localStorage.getItem(MELODY_KEY));
+      return Array.isArray(entries) ? entries.filter(test => test?.id && test.song && test.variants?.length === 3) : [];
+    } catch { return []; }
+  }
+  function saveMelodyTest(test) {
+    const entries = readMelodyTests().filter(entry => entry.id !== test.id);
+    entries.unshift(test);
+    try { localStorage.setItem(MELODY_KEY, JSON.stringify(entries)); memoryTests = null; }
+    catch {
+      if (!memoryTests) toast('El navegador no deixa desar les proves. Exporta-les abans de tancar la pàgina.');
+      memoryTests = entries;
+    }
+    renderHistory();
+  }
+  function closeMelodyTest() {
+    melodyRequest++;
+    melodyAudio.pause();
+    if (melodyAudio.hasAttribute('src')) { melodyAudio.removeAttribute('src'); melodyAudio.load(); }
+    for (const url of fragmentUrls.values()) URL.revokeObjectURL(url);
+    fragmentUrls.clear();
+    fragment = null; melodyTest = null;
+    melodyAudio.hidden = true;
+    $('melody-new').disabled = false;
+  }
+  function showMelodyTest(test = null) {
+    if (station || current || historyPlayback) leaveStation();
+    studio.stop();
+    openHistory(false);
+    closeMelodyTest();
+    showScreen('melody');
+    $('radio-melody').scrollTop = 0;
+    $('melody-title').focus();
+    showMelodyForm(test);
+  }
+  function showMelodyForm(test) {
+    melodyTest = test;
+    $('melody-test').hidden = !test;
+    $('melody-status').textContent = '';
+    if (!test) return;
+    $('melody-genre').value = test.song.settings.subgenre;
+    $('melody-context').textContent = `${songKind(test.song)} · ${test.bpm} BPM · ${keyName({ settings: { ...test.song.settings, tonic: test.tonic ?? test.song.settings.tonic } })} · ${Math.round(test.bars * 240 / test.bpm)} s per fragment`;
+    $('melody-vote').value = test.vote || '';
+    $('melody-comment').value = test.comment || '';
+    $('melody-full-version').value = MELODY_LABELS.includes(test.vote) ? test.vote : 'A';
+    const row = $('melody-fragments');
+    row.replaceChildren(...test.variants.map(variant => {
+      const button = make('button', 'radio-button', `▶ Fragment ${variant.label}`);
+      button.type = 'button';
+      button.dataset.fragment = variant.label;
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => playMelodyFragment(variant));
+      return button;
+    }));
+  }
+  async function generateMelodyTest() {
+    const subgenres = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska');
+    const key = $('melody-genre').value || pickOne(subgenres);
+    closeMelodyTest();
+    showMelodyForm(null);
+    const request = melodyRequest;
+    $('melody-new').disabled = true;
+    $('melody-status').textContent = 'Component tres variants de la tornada…';
+    try {
+      await breathe();
+      if (request !== melodyRequest) return;
+      // La primera tornada amb prou notes audibles permet comparar els motius en el seu context real.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const song = studio.validateSong(builder.createAutoSong(engine, key, {
+          seed: studio.newSeed(), minutes: 2.5, vocal: false, bandProfiles: true, candidates: 1
+        }));
+        for (const seg of studio.segmentsOf(song).filter(item => item.section?.type === 'chorus' && item.bars >= 2)) {
+          const bpm = seg.section.bpm ?? song.settings.bpm;
+          const bars = Math.min(seg.bars, Math.max(2, Math.floor(20 * bpm / 240)));
+          const part = studio.partFor(song, seg);
+          const variants = builder.melodyTestVariants(engine, song.settings, part, bars, studio.newSeed());
+          if (variants.length < MELODY_LABELS.length) continue;
+          const reference = engine.composeSongPart(song.settings, part);
+          const test = { id: studio.uid(), created: Date.now(), song, bpm, bars, start: seg.start, tonic: reference.tonic,
+            chords: reference.chords.slice(0, bars).map(chord => ({ symbol: chord.symbol || null, pitchClasses: chord.pcs,
+              ...(chord.half ? { secondHalf: { symbol: chord.half.symbol || null, pitchClasses: chord.half.pcs } } : {}) })),
+            variants: variants.map((variant, index) => ({ ...variant, label: MELODY_LABELS[index] })), heard: [], vote: '', comment: '' };
+          saveMelodyTest(test);
+          showMelodyForm(test);
+          return;
+        }
+      }
+      throw new Error('No s’ha trobat una tornada amb tres melodies diferents. Torna-ho a provar.');
+    } catch (error) {
+      if (request === melodyRequest) $('melody-status').textContent = reasonOf(error);
+    } finally {
+      if (request === melodyRequest) $('melody-new').disabled = false;
+    }
+  }
+  const melodySongId = (test, label) => `melody-${test.id}-${label}`;
+  function melodySong(test, variant) {
+    return studio.validateSong({ ...structuredClone(test.song), title: `${test.song.title.slice(0, 76)} · ${variant.label}`,
+      settings: { ...structuredClone(test.song.settings), riffSeed: variant.riffSeed } });
+  }
+  async function playMelodyFragment(variant) {
+    const test = melodyTest, request = ++melodyRequest;
+    melodyAudio.pause(); fragment = null;
+    melodyAudio.hidden = true;
+    for (const button of $('melody-fragments').children) button.setAttribute('aria-pressed', String(button.dataset.fragment === variant.label));
+    $('melody-status').textContent = `Preparant el fragment ${variant.label}…`;
+    try {
+      let url = fragmentUrls.get(variant.label);
+      if (!url) {
+        await breathe();
+        if (request !== melodyRequest) return;
+        const song = melodySong(test, variant);
+        const segment = studio.segmentsOf(song).find(item => item.start === test.start);
+        if (!segment) throw new Error('No s’ha trobat el fragment de la prova.');
+        const active = () => request === melodyRequest;
+        const { band } = await renderBand(song, renderPlan(song, [segment]), false, active, stage => {
+          if (stage === 'bank') $('melody-status').textContent = 'Carregant els instruments…';
+        });
+        const frames = Math.min(band[0].length, Math.round(test.bars * 240 / test.bpm * RATE));
+        const excerpt = band.map(channel => channel.subarray(0, frames));
+        const fade = Math.min(frames, Math.round(.2 * RATE));
+        const tail = audioUtils.applyFade(excerpt.map(channel => channel.subarray(frames - fade)), fade, 'out');
+        excerpt.forEach((channel, index) => channel.set(tail[index], frames - fade));
+        const blob = await wavBlob(excerpt, 0);
+        if (!active()) return;
+        url = URL.createObjectURL(blob);
+        fragmentUrls.set(variant.label, url);
+      }
+      if (request !== melodyRequest) return;
+      fragment = variant.label;
+      melodyAudio.src = url;
+      melodyAudio.hidden = false;
+      $('melody-status').textContent = `Fragment ${fragment}`;
+      if (!historyOpen && root.classList.contains('radio-on')) await melodyAudio.play().catch(() => {});
+    } catch (error) {
+      if (request === melodyRequest) $('melody-status').textContent = `No s’ha pogut preparar el fragment. ${reasonOf(error)}`;
+    }
+  }
+  function saveMelodyResponse() {
+    if (!melodyTest) return;
+    const vote = $('melody-vote').value, comment = $('melody-comment').value.trim();
+    if (!vote && !comment && !melodyTest.vote && !melodyTest.comment) {
+      $('melody-status').textContent = 'Tria una resposta o escriu un comentari.';
+      return;
+    }
+    melodyTest.vote = vote; melodyTest.comment = comment; melodyTest.answered = Date.now();
+    saveMelodyTest(melodyTest);
+    $('melody-status').textContent = 'Resposta desada a l’historial.';
+  }
+  const melodyVoteName = { A: 'Fragment A', B: 'Fragment B', C: 'Fragment C', tie: 'M’agraden igual', none: 'Cap d’aquestes' };
+  function showMelodyHistory(tests) {
+    const box = $('radio-history-list');
+    box.replaceChildren(...tests.map(test => {
+      const item = make('li', 'history-item ska');
+      const text = make('div', 'history-text');
+      text.append(make('strong', '', test.song.title),
+        make('small', '', `${new Date(test.created).toLocaleDateString('ca')} · ${songKind(test.song)} · ${melodyVoteName[test.vote] || (test.comment ? 'Amb comentari' : 'Pendent de resposta')}`));
+      if (test.comment) text.append(make('small', '', test.comment));
+      const actions = make('div', 'history-song-actions');
+      const open = make('button', 'radio-button', 'Obre la prova');
+      open.type = 'button'; open.addEventListener('click', () => showMelodyTest(test));
+      const remove = make('button', 'radio-button', 'Esborra');
+      remove.type = 'button'; remove.addEventListener('click', () => {
+        if (!window.confirm('Vols esborrar aquesta prova i la seva resposta?')) return;
+        const remaining = readMelodyTests().filter(entry => entry.id !== test.id);
+        try { localStorage.setItem(MELODY_KEY, JSON.stringify(remaining)); memoryTests = null; } catch { memoryTests = remaining; }
+        if (melodyTest?.id === test.id) { closeMelodyTest(); showMelodyForm(null); }
+        renderHistory();
+      });
+      actions.append(open, remove);
+      item.append(text, actions);
+      return item;
+    }));
+  }
+  function exportMelodyTests(tests, history) {
+    return tests.map(test => ({
+      ...test,
+      variants: test.variants.map(variant => {
+        const match = history.find(e => e.id === melodySongId(test, variant.label));
+        return { ...variant, fullSong: match ? { plays: match.plays || 1, vote: match.vote || 0, comment: match.comment || '' } : null };
+      })
+    }));
+  }
+
   // ── Pantalles ────────────────────────────────────────────────────────
   let historyOpen = false, filter = 'all';
   function showScreen(name) {
     $('radio-home').hidden = name !== 'home'; $('radio-player').hidden = name !== 'player'; $('radio-batucada').hidden = name !== 'batucada';
+    $('radio-melody').hidden = name !== 'melody';
+    if (name !== 'melody') closeMelodyTest();
     $('radio-back').hidden = name === 'home';
     if (name !== 'batucada') stopPreview?.();
     $('radio-back').setAttribute('aria-label', station ? 'Canvia d’emissora' : 'Torna a les emissores');
@@ -1133,8 +1331,23 @@
   }
   function renderHistory() {
     const all = readHistory();
-    $('radio-history-count').textContent = all.length || '';
+    const tests = readMelodyTests();
+    $('radio-history-count').textContent = all.length + tests.length || '';
     if (!historyOpen) return;
+    const showingTests = filter === 'melody';
+    for (const row of $('radio-history').querySelectorAll('.history-tools, .history-manage, .history-hint, .history-actions:not(#melody-history-actions)')) row.hidden = showingTests;
+    $('melody-history-actions').hidden = !showingTests;
+    if (showingTests) {
+      $('history-list-tools').hidden = true;
+      $('history-bulk').hidden = true;
+      $('radio-history-summary').textContent = `${tests.length} ${tests.length === 1 ? 'prova' : 'proves'} · ${tests.filter(test => test.vote || test.comment).length} amb resposta`;
+      $('melody-export').disabled = !tests.length;
+      $('radio-history-empty').hidden = !!tests.length;
+      $('radio-history-empty').textContent = 'Encara no has fet cap prova de melodies.';
+      for (const button of $('history-filters').querySelectorAll('[data-filter]')) button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+      showMelodyHistory(tests);
+      return;
+    }
     if (filter.startsWith('list:') && !listNames().includes(filter.slice(5))) filter = 'all';
     const words = query.trim().toLocaleLowerCase('ca').split(/\s+/).filter(Boolean);
     const matches = e => !words.length || words.every(w => `${e.title || ''} ${subgenreName(e.subgenre || e.style)} ${e.style || ''} ${e.comment || ''} ${(e.lists || []).join(' ')}`.toLocaleLowerCase('ca').includes(w));
@@ -1246,6 +1459,7 @@
   function openHistory(open) {
     historyOpen = open; $('radio-history').hidden = !open; $('radio').classList.toggle('history-open', open);
     if (open) {
+      melodyAudio.pause();
       renderHistory();
       $('radio-history').scrollTop = 0;
       if (sungCatalog === null) Promise.all([takesReady, loadSung()]).then(renderHistory);
@@ -1255,28 +1469,34 @@
     }
   }
   function exportHistory(everything) {
-    const list = readHistory().filter(e => everything || e.vote || e.comment?.trim());
-    if (!list.length) { toast(everything ? 'L’historial és buit.' : 'Encara no hi ha cap cançó votada o comentada.'); return; }
+    const all = readHistory(), list = all.filter(e => everything || e.vote || e.comment?.trim());
+    const tests = exportMelodyTests(readMelodyTests(), all).filter(test => everything || test.vote || test.comment ||
+      test.variants.some(variant => variant.fullSong?.vote || variant.fullSong?.comment));
+    if (!list.length && !tests.length) { toast(everything ? 'L’historial és buit.' : 'Encara no hi ha cap cançó votada o comentada.'); return; }
     try {
       const report = builder.feedbackReport(engine, list.map(e => ({ rating: e.vote === 1 ? 5 : e.vote === -1 ? 1 : 0, created: e.created,
         song: { ...e.song, comments: e.comment?.trim() ? [{ id: 'radio-comment', bar: null, tag: 'general', mood: e.vote === -1 ? 'bad' : e.vote === 1 ? 'good' : 'idea', text: e.comment.trim(), created: e.commented || e.created }] : [] } })));
       report.format = 'radiospam-feedback';
+      report.melodyTests = tests;
       report.about = 'Cançons que han sonat a Radio Spam, amb el vot (up, down o null), el comentari, quantes vegades han sonat, el resum de les decisions de composició i el projecte complet. «rating» és 5 per a 👍 i 1 per a 👎.';
       report.songs.forEach((item, i) => Object.assign(item, { station: list[i].style, vote: list[i].vote === 1 ? 'up' : list[i].vote === -1 ? 'down' : null,
         sung: !!list[i].sung,
         lyrics: (list[i].song.sections || []).filter(s => s.lyrics?.trim()).map(s => ({ section: engine.SONG_PARTS[s.type]?.name || s.type, text: s.lyrics.trim() })),
         comment: list[i].comment?.trim() || '', plays: list[i].plays || 1, lastPlayed: list[i].lastPlayed ? new Date(list[i].lastPlayed).toISOString() : null }));
-      report.totals = { songs: report.songs.length, up: list.filter(e => e.vote === 1).length, down: list.filter(e => e.vote === -1).length, comments: list.filter(e => e.comment?.trim()).length };
+      report.totals = { songs: report.songs.length, melodyTests: tests.length, up: list.filter(e => e.vote === 1).length, down: list.filter(e => e.vote === -1).length, comments: list.filter(e => e.comment?.trim()).length };
       const name = `radiospam-${everything ? 'historial' : 'valoracions'}-${new Date().toISOString().slice(0, 10)}.json`;
       studio.download(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), name);
-      toast(`Exportades ${report.totals.songs} cançons (👍 ${report.totals.up} · 👎 ${report.totals.down} · 💬 ${report.totals.comments}).`);
+      toast(`Exportades ${report.totals.songs} cançons (👍 ${report.totals.up} · 👎 ${report.totals.down} · 💬 ${report.totals.comments}) i ${tests.length} proves de melodia.`);
     } catch (error) { console.error(error); toast(`No s’ha pogut exportar: ${reasonOf(error)}`); }
   }
 
   // ── Ràdio o interfície antiga (només a l'ordinador) ───────────────────
   function setView(view) {
     const radio = view !== 'studio';
-    if (!radio) { if (onTrack && !audio.paused) { userPaused = true; audio.pause(); } }
+    if (!radio) {
+      melodyAudio.pause();
+      if (onTrack && !audio.paused) { userPaused = true; audio.pause(); }
+    }
     else studio.stop();
     root.classList.toggle('radio-on', radio);
     try { localStorage.setItem(VIEW_KEY, radio ? 'radio' : 'studio'); } catch {}
@@ -1377,6 +1597,35 @@
   $('radio-play').addEventListener('click', togglePlay);
   $('radio-skip').addEventListener('click', skip);
   $('radio-retry').addEventListener('click', () => { failures = 0; setPrep({ stage: 'compose', value: 0 }); if (waiting) playSilence(); fill(session); });
+  for (const [key, info] of Object.entries(engine.SUBGENRES)) if (info.style === 'ska') $('melody-genre').append(new Option(info.name, key));
+  $('melody-open').addEventListener('click', () => showMelodyTest());
+  $('melody-new').addEventListener('click', generateMelodyTest);
+  $('melody-response').addEventListener('submit', event => { event.preventDefault(); saveMelodyResponse(); });
+  $('melody-vote').addEventListener('change', event => {
+    if (MELODY_LABELS.includes(event.target.value)) $('melody-full-version').value = event.target.value;
+  });
+  melodyAudio.addEventListener('ended', () => {
+    if (melodyTest && fragment && !melodyTest.heard.includes(fragment)) {
+      melodyTest.heard.push(fragment);
+      saveMelodyTest(melodyTest);
+    }
+  });
+  $('melody-full').addEventListener('click', () => {
+    const test = melodyTest, variant = test?.variants.find(item => item.label === $('melody-full-version').value);
+    if (!variant) return;
+    try {
+      const song = melodySong(test, variant);
+      chooseStation('ska', { id: melodySongId(test, variant.label), replay: false, song });
+    } catch (error) { $('melody-status').textContent = reasonOf(error); }
+  });
+  $('melody-export').addEventListener('click', () => {
+    const tests = exportMelodyTests(readMelodyTests(), readHistory());
+    if (!tests.length) return;
+    const report = { format: 'radiospam-melody-tests', version: 1, exported: new Date().toISOString(),
+      about: 'Cada prova conté el projecte comú i tres variants. Les notes són [compàs del fragment, temps, nota MIDI, durada en temps]. Els compassos es compten des de zero.', tests };
+    studio.download(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), `radiospam-proves-melodia-${report.exported.slice(0, 10)}.json`);
+    toast(`Proves exportades: ${tests.length}.`);
+  });
   $('radio-history-open').addEventListener('click', () => openHistory(!historyOpen));
   $('radio-history-close').addEventListener('click', () => openHistory(false));
   $('radio-export').addEventListener('click', () => exportHistory(false));
@@ -1394,7 +1643,7 @@
     renderPlayer();
   });
 
-  $('radio-history-count').textContent = readHistory().length || '';
+  $('radio-history-count').textContent = readHistory().length + readMelodyTests().length || '';
   if (root.classList.contains('radio-on')) $('theme-color').content = '#0c0b12';
   showScreen('home');
   window.RadioSpam = { get state() { return { station, waiting, filling, current: current && { id: current.id, title: current.song.title, seconds: current.seconds, replay: current.replay }, queued: queue.length, singing: parked && { title: parked.title, progress: parked.progress }, takes: savedTakes.size, repertoire: likedSung(), upcoming: queue[0] && { id: queue[0].id, title: queue[0].song.title }, prep }; } };

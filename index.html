@@ -36,6 +36,7 @@
         <button type="button" class="radio-station mix" data-station="mix"><span class="station-art" aria-hidden="true"></span><span class="station-name">SKA-PUNK</span><span class="station-sub">Totes dues barrejades: una de ska, una de punk</span><span class="station-go" aria-hidden="true">▶</span></button>
         <button type="button" class="radio-station batucada" data-station="batucada"><span class="station-art" aria-hidden="true"></span><span class="station-name">BATUCADA</span><span class="station-sub">Només percussió · Samba · Samba-reggae · Ijexá · Maracatu · Baião · Samba-funk · Percudium · Crides, breques i solos de repique</span><span class="station-go" aria-hidden="true">▶</span></button>
       </div>
+      <button type="button" class="radio-button melody-open" id="melody-open">Prova melodies d’ska</button>
       <label class="radio-favorite"><span class="radio-toggle-text"><b>Subgènere principal</b><small>Si n’esculls un, sonarà una de cada dues cançons (a les emissores del seu estil). Si tries un estil de batucada, totes les cançons de l’emissora Batucada en seran.</small></span><select id="radio-favorite"><option value="">Aleatori</option></select></label>
       <label class="radio-toggle"><input type="checkbox" id="radio-instrumental"><span class="radio-toggle-track" aria-hidden="true"></span><span class="radio-toggle-text"><b>Ràdio instrumental</b><small>Sense veu ni lletra. Al ska, el saxo, la trompeta i el trombó fan el tema; al punk, la guitarra solista. Sempre amb solos.</small></span></label>
       <p class="radio-foot" id="radio-umidaji-setup">
@@ -97,6 +98,38 @@
         <button type="button" class="radio-button primary" id="opening-go">▶ Comença la batucada</button>
       </div>
     </section>
+    <section class="radio-screen radio-melody" id="radio-melody" aria-labelledby="melody-title" hidden>
+      <h2 id="melody-title" tabindex="-1">Prova melodies d’ska</h2>
+      <p>Tres tornades amb la mateixa formació, tempo i acords. Escolta-les i tria quina et ve més de gust tornar a sentir.</p>
+      <div class="melody-actions">
+        <label for="melody-genre">Subgènere <select id="melody-genre"><option value="">Aleatori</option></select></label>
+        <button type="button" class="radio-button primary" id="melody-new">Genera fragments</button>
+      </div>
+      <p id="melody-status" role="status"></p>
+      <div id="melody-test" hidden>
+        <p id="melody-context"></p>
+        <div id="melody-fragments" class="melody-fragments" role="group" aria-label="Fragments de la prova"></div>
+        <audio id="melody-audio" controls playsinline preload="none" aria-label="Reproductor del fragment" hidden></audio>
+        <form id="melody-response">
+          <label for="melody-vote">Quina tornaries a escoltar?
+            <select id="melody-vote">
+              <option value="">Tria una resposta</option>
+              <option value="A">Fragment A</option><option value="B">Fragment B</option><option value="C">Fragment C</option>
+              <option value="tie">M’agraden igual</option><option value="none">Cap d’aquestes</option>
+            </select>
+          </label>
+          <label for="melody-comment">Què t’ha fet decidir? <textarea id="melody-comment" maxlength="1000" rows="2" placeholder="Opcional"></textarea></label>
+          <div class="melody-actions"><button type="submit" class="radio-button primary">Desa la resposta</button></div>
+        </form>
+        <div class="melody-actions">
+          <label for="melody-full-version">Versió sencera
+            <select id="melody-full-version"><option>A</option><option>B</option><option>C</option></select>
+          </label>
+          <button type="button" class="radio-button" id="melody-full">▶ Escolta-la a la ràdio</button>
+        </div>
+      </div>
+    </section>
+
     <section class="radio-screen radio-player" id="radio-player" aria-label="Reproductor" hidden>
       <div class="player-stage">
         <div class="player-disc" id="radio-disc" aria-hidden="true"><span class="disc-label" id="radio-disc-label">SKA</span></div>
@@ -135,7 +168,8 @@
       <div class="history-head"><h2 id="radio-history-title">Historial</h2><button type="button" class="radio-icon" id="radio-history-close" aria-label="Tanca l’historial">×</button></div>
       <p class="history-summary" id="radio-history-summary"></p>
       <div class="history-filters" id="history-filters" role="group" aria-label="Filtre de l’historial">
-        <button type="button" class="radio-chip" data-filter="all" aria-pressed="true">Totes</button>
+        <button type="button" class="radio-chip" data-filter="all" aria-pressed="true">Cançons</button>
+        <button type="button" class="radio-chip" data-filter="melody" aria-pressed="false">Proves de melodia</button>
         <button type="button" class="radio-chip" data-filter="ska" aria-pressed="false">Ska</button>
         <button type="button" class="radio-chip" data-filter="punk" aria-pressed="false">Punk</button>
         <button type="button" class="radio-chip" data-filter="batucada" aria-pressed="false">Batucada</button>
@@ -173,6 +207,7 @@
         <button type="button" class="radio-button" id="radio-export-all">Exporta-ho tot</button>
       </div>
       <p class="history-hint">«Exporta per millorar» baixa un fitxer JSON amb les cançons votades o comentades: el vot, el comentari, el resum de com és cada cançó i el projecte sencer.</p>
+      <div class="history-actions" id="melody-history-actions" hidden><button type="button" class="radio-button primary" id="melody-export">⇩ Exporta les proves</button></div>
       <p class="history-operation" id="radio-history-status" role="status"></p>
       <ol class="history-list" id="radio-history-list"></ol>
       <p class="history-empty" id="radio-history-empty" hidden>Encara no ha sonat cap cançó. Tria una emissora i comença a escoltar.</p>
