@@ -2912,8 +2912,31 @@
         }
         return rhythm;
     }
-    function composeRiff(seed, punk, subgenre) {
+    // El cap del riff és una cèl·lula curta, amb un dibuix que es reconeix quan canvia d'instrument.
+    const SKA_MOTIF_HEADS = [
+        ['x.x.x.L-', [0, 0, 0, 3]],
+        ['.L-.x.x.', [0, -2, -1]],
+        ['L---.xx.', [0, 2, -1]],
+        ['.x.xL--.', [0, 2, -2]],
+        ['x..x..x.', [0, 3, -1]],
+        ['..x.x.L-', [0, -1, 2]],
+        ['.x.L--x.', [0, -3, 1]],
+        ['x.L--.x.', [0, 1, 2]]
+    ];
+    function composeSkaMotif(r, subgenre) {
+        const slow = ['rocksteady', 'bossreggae'].includes(subgenre);
+        const choices = slow ? [1, 2, 3, 6, 7] : [0, 1, 3, 4, 5, 6, 7];
+        const [head, contour] = SKA_MOTIF_HEADS[choices[Math.floor(r() * choices.length)]];
+        const endings = slow ? ['.x.x.L--', 'L---.L--', '...x.xL-'] : ['x.x..L--', '.x.xL--.', 'x..x..L-', '...x.xL-'];
+        const rhythm = riffFromPattern(head + endings[Math.floor(r() * endings.length)]);
+        const direction = r() < .3 ? -1 : 1;
+        const steps = contour.map(step => direction * step);
+        while (steps.length < rhythm.length) steps.push(Math.floor(r() * 3) - 1);
+        return { rhythm, steps, motif: true };
+    }
+    function composeRiff(seed, punk, subgenre, skaArrangement) {
         const r = seededRng((seed ^ 0x2f7a1c3) >>> 0);
+        if (!punk && skaArrangement === 1) return composeSkaMotif(r, subgenre);
         // El ritme surt de la biblioteca de l'estil (preferint els patrons del subgènere).
         const library = punk ? PUNK_RIFF_LIBRARY : RIFF_LIBRARY;
         const own = subgenre ? library.filter(entry => entry.tags.includes(subgenre)) : [];
@@ -2933,17 +2956,27 @@
     }
     // develop: a la tercera repetició el riff comença més amunt (seqüència), perquè dins d'una
     // secció llarga no soni quatre vegades calcat.
-    function realizeRiff(riff, chords, bars, scalePcs, from = 0, to = bars * 4, only = null, develop = false) {
+    function realizeRiff(riff, chords, bars, scalePcs, from = 0, to = bars * 4, only = null, develop = false, tonic = 0) {
         const notes = [], lo = 64, hi = 81;
         for (let start = 0, rep = 0; start < bars * 4; start += 8, rep++) {
             let prev = null;
             riff.rhythm.forEach(([t, d], i) => {
                 const at = start + t;
                 if (at < from || at >= to || (only && !only(t))) return;
-                const chord = chords[Math.min(chords.length - 1, Math.floor(at / 4))];
+                const bar = chords[Math.min(chords.length - 1, Math.floor(at / 4))];
+                const chord = riff.motif && at % 4 >= 2 ? bar.half || bar : bar;
                 let step = riff.steps[i];
                 // Desenvolupament: la quarta repetició acaba al revés (pregunta-resposta).
                 if (rep % 4 === 3 && i >= riff.rhythm.length - 2) step = -step;
+                if (riff.motif) {
+                    const startPitch = nearestTone(72, [tonic], lo, hi);
+                    const pitch = prev === null ? startPitch : moveByScale(prev, step, scalePcs, { pcs: scalePcs }, lo, hi);
+                    // Només la cadència s'adapta a l'acord. El cap conserva les seves notes.
+                    const note = i === riff.rhythm.length - 1 ? nearestTone(pitch, chord.pcs, lo, hi) : pitch;
+                    notes.push([Math.floor(at / 4), at % 4, note, Math.min(d, bars * 4 - at)]);
+                    prev = note;
+                    return;
+                }
                 let p = prev === null ? nearestTone(develop && rep % 4 === 2 ? 76 : 72, chord.pcs, lo, hi) : moveByScale(prev, step, scalePcs, chord, lo, hi);
                 if (at % 1 === 0 || d >= 1) p = nearestTone(p, chord.pcs, lo, hi);
                 // L'ajust a l'acord no pot desfer el moviment escrit: si el pas puja o baixa i la nota
@@ -2980,6 +3013,7 @@
     // principal), melodia de solista pròpia, tema de la cançó (el mateix a cada estrofa o tornada, amb
     // variacions) i contrapunt (notes llargues de l'acord que es mouen en sentit contrari a la melodia).
     const LINE_MODE_INSTRUMENTS = {
+        'riff-tail': ['trombone'],
         riff: ['trumpet', 'trombone', 'sax', 'synthLead', 'guitar3', 'organ', 'piano', 'bass'],
         answer: ['trumpet', 'trombone', 'sax', 'synthLead', 'guitar3', 'organ', 'piano'],
         lead: ['trumpet', 'trombone', 'sax', 'synthLead', 'guitar3', 'organ', 'piano', 'bass'],
@@ -3042,8 +3076,10 @@
     }
     // Respiració de les frases (pregunta i resposta): el tema i les melodies de solista callen al final de cada
     // frase de dos compassos (temps i mig) i de quatre (dos temps), on hi caben les respostes dels altres músics.
-    function breatheLine(line) {
-        const restAt = b => b % 4 === 3 ? 2 : 2.5; // als compassos senars (final de frase)
+    function breatheLine(line, spacing = 0) {
+        const restAt = b => [
+            [2.5, 2], [3.5, 2], [3, 2.5], [4, 2.5]
+        ][spacing][b % 4 === 3 ? 1 : 0];
         const out = [];
         for (const [b, t, p, d] of line) {
             if (b % 2 === 1) { if (t < restAt(b)) out.push([b, t, p, Math.max(.25, Math.min(d, restAt(b) - t))]); continue; }
@@ -3080,7 +3116,7 @@
     // 2 el mateix fragment començant més amunt (seqüència); 3 més avall i al revés.
     // Així una segona estrofa o l'última tornada no repeteixen calcada la resposta.
     const ANSWER_VARIANTS = [[74, 1], [74, -1], [79, 1], [69, -1]];
-    function answerLine(riff, chords, bars, scalePcs, vocal, variant = 0) {
+    function answerLine(riff, chords, bars, scalePcs, vocal, variant = 0, sparse = false) {
         const [startPitch, direction] = ANSWER_VARIANTS[((variant % 4) + 4) % 4];
         const head = riff.rhythm.filter(([t]) => t < 3), span = Math.max(...head.map(([t, d]) => t + d)) - head[0][0];
         // Forats de la veu [inici, final]: la resposta només hi posa les notes que hi caben.
@@ -3095,7 +3131,7 @@
             }
         } else for (let b = 1; b < bars; b += 2) gaps.push([b * 4 + 1.5, b * 4 + 1.5 + span]);
         const notes = [];
-        for (const [gap, end] of gaps) {
+        for (const [gap, end] of sparse ? gaps.filter((_, i) => i % 2 === 0) : gaps) {
             let prev = null;
             head.forEach(([t, d], i) => {
                 const at = gap + t - head[0][0];
@@ -3693,7 +3729,10 @@
             }
         }
         if (part.lineModes) {
-            const riff = composeRiff(settings.seed >>> 0, settings.style === 'punk', settings.subgenre);
+            const skaArrangement = settings.style === 'ska' ? settings.skaArrangement : undefined;
+            const riff = composeRiff((skaArrangement === 1 ? settings.riffSeed ?? settings.seed : settings.seed) >>> 0, settings.style === 'punk', settings.subgenre, skaArrangement);
+            const hook = () => realizeRiff(riff, chords, bars, ctx.scalePcs, 0, bars * 4, null, true, tonic);
+            const spacing = riff.motif ? 1 + (settings.seed >>> 8) % 3 : 0;
             // (Els instruments de la base —orgue, piano, baix— no tenen capa: també poden portar una línia.)
             const plays = name => name in layers || instruments.includes(name);
             const modes = Object.entries(part.lineModes).filter(([name]) => plays(name));
@@ -3701,14 +3740,14 @@
             const fit = (name, line) => LINE_RANGES[name] && (settings.style === 'ska' || ['organ', 'piano', 'bass'].includes(name)) ? fitRange(line, LINE_RANGES[name]) : line;
             // Tema de la cançó: el mateix per a totes les seccions iguals (depèn de la cançó i dels acords), amb variacions quan torna.
             let theme = null;
-            const themeLine = () => theme ??= varyTheme(ownLine('theme', 1, saltOf('theme'), 72), part.themeVariant || 0, chords, ctx.scalePcs, bars);
+            const themeLine = () => theme ??= riff.motif && part.type === 'chorus' ? hook() : varyTheme(ownLine('theme', 1, saltOf('theme'), 72), part.themeVariant || 0, chords, ctx.scalePcs, bars);
             // Primer, les melodies (tema i solos); després el riff, i al final les respostes i els contrapunts, que
             // s'hi han d'encaixar.
             // (A l'ska, el tema i els solos respiren al final de cada frase.)
-            const phrase = line => settings.style === 'ska' ? breatheLine(line) : line;
+            const phrase = line => settings.style === 'ska' ? breatheLine(line, spacing) : line;
             for (const [name, how] of modes) {
                 if (how === 'lead') lines[name] = fit(name, phrase(ownLine(name, layers[name] || 1, saltOf(name), 72)));
-                if (how === 'theme') lines[name] = fit(name, phrase(themeLine()));
+                if (how === 'theme') lines[name] = fit(name, riff.motif && part.type === 'chorus' ? themeLine() : phrase(themeLine()));
             }
             const themeWinds = ['trumpet', 'sax', 'trombone'].filter(name => part.lineModes[name] === 'theme' && plays(name));
             if (themeWinds.length >= 2 && part.texture !== 'unison') {
@@ -3720,17 +3759,34 @@
             for (const [name, how] of modes) {
                 if (how === 'lead' || how === 'theme') continue;
                 if (how === 'counter') { lines[name] = counterLine(leader(name) || themeLine(), chords, bars, LINE_RANGES[name]); continue; }
+                if (how === 'riff-tail') {
+                    // El trombó només recull el final de la primera frase del baix.
+                    const tail = hook().filter(([b]) => b < 2).slice(-3);
+                    lines[name] = fit(name, tail.map(([b, t, p, d], i) => {
+                        const chord = chords[b + 2];
+                        const pitch = chord && i === tail.length - 1 ? nearestTone(p, (t >= 2 ? chord.half || chord : chord).pcs, 64, 81) : p;
+                        return [b + 2, t, pitch, d];
+                    }).filter(([b]) => b < bars));
+                    continue;
+                }
                 const voiceLine = lines.vocal || leader(name);
                 // Hardcore: el riff es mou per semitons (riff cromàtic).
                 const riffScale = settings.subgenre === 'hardcore' ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : ctx.scalePcs;
-                const line = how === 'riff' ? realizeRiff(riff, chords, bars, riffScale, 0, bars * 4, null, settings.style === 'ska') : answerLine(riff, chords, bars, ctx.scalePcs, voiceLine, (layers[name] || 1) - 1);
+                const line = how === 'riff'
+                    ? realizeRiff(riff, chords, bars, riffScale, 0, bars * 4, null, settings.style === 'ska', tonic)
+                    : answerLine(riff, chords, bars, ctx.scalePcs, voiceLine, (layers[name] || 1) - 1, riff.motif && !lines.vocal);
                 // Trombó/segona veu: el riff harmonitzat una tercera per sota.
                 // També a les respostes: amb la trompeta, el trombó fa la segona veu i no l'uníson.
-                lines[name] = name === 'trombone' && (how === 'riff' || how === 'answer') ? harmonize(line, chords, ctx.scalePcs)
-                    : ['organ', 'piano', 'bass'].includes(name) || (name === 'guitar3' && settings.style === 'ska') ? fit(name, line) : line;
+                lines[name] = name === 'trombone' && ((!riff.motif && how === 'riff') || how === 'answer') ? harmonize(line, chords, ctx.scalePcs)
+                    : riff.motif || ['organ', 'piano', 'bass'].includes(name) || (name === 'guitar3' && settings.style === 'ska') ? fit(name, line) : line;
             }
             // Baix melòdic: la seva línia substitueix el patró del baix (sempre dins del registre del baix).
-            if (Array.isArray(lines.bass)) bassLine.splice(0, bassLine.length, ...lines.bass.map(([b, t, p, d]) => [b, t, p, Math.min(d, 4 - t), t % 1 === 0 ? 1.1 : 1]));
+            if (Array.isArray(lines.bass)) {
+                const bassNotes = lines.bass.map(([b, t, p, d]) => [b, t, p, Math.min(d, 4 - t), t % 1 === 0 ? 1.1 : 1]);
+                if (riff.motif && part.type === 'verse' && part.lineModes.bass === 'riff') {
+                    bassLine.splice(0, bassLine.length, ...bassNotes.filter(n => n[0] < 2), ...bassLine.filter(n => n[0] >= 2));
+                } else bassLine.splice(0, bassLine.length, ...bassNotes);
+            }
             // Secció de vents a tres veus: quan la trompeta fa el riff o la resposta i el saxo o el trombó
             // la toquen amb ella, no van en terceres paral·leles sinó repartint-se l'acord (veus tancades):
             // trompeta a dalt, saxo la nota de l'acord de sota i trombó la següent.
@@ -3785,6 +3841,7 @@
                 && settings.saturation > 0 && settings.saturation <= 1.25
                 ? { saturation: { seed: settings.seed, amount: settings.saturation } } : {}),
             ...(settings.style === 'ska' && !drumOptions.batucadaLine && settings.bandProfile ? { bandProfile: settings.bandProfile } : {}),
+            ...(settings.style === 'ska' && settings.skaArrangement === 1 ? { skaArrangement: 1 } : {}),
             timbres: { ...(settings.timbres || {}), ...(part.timbres || {}) },
             mix: addVolumes({ ...(settings.mix || {}), ...(part.mix || {}) }, settings.volumes, part.volumes),
             baseVolume: { ...baseVolume },

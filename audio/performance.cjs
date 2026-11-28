@@ -629,8 +629,12 @@ function createPerformance(spec, options = {}) {
         [[.5, .22], [.75, .16], [1.5, .22], [1.75, .16], [2.5, .22], [2.75, .16], [3.5, .22], [3.75, .16]],
         [[0, 3.85]], [[0, 1.85], [2, 1.85]], [[.5, .4], [1.5, .4], [2.25, .2], [2.5, .4], [3.5, .4]]];
       const organ = ending ? [[0, 3.4]] : organPatterns[(spec.layers?.organ ?? (punk ? 2 : 0)) % organPatterns.length];
-      for (const [t, length] of organ) chord.notes.forEach((pitch, k) =>
-        note(11, pitch + (length < 1 ? 12 : 0), t0 + t * beat + k * .003, length * beat, (t % 1 === .5 ? 74 : 60) - (soft ? 8 : 0), .003));
+      const lowTrombone = spec.skaArrangement === 1 && has('trombone')
+        && ['lead', 'theme', 'riff', 'riff-tail'].includes(spec.lineModes?.trombone)
+        && spec.lines?.trombone?.some(([measure, , pitch]) => measure === b && pitch <= 57);
+      const voicing = lowTrombone ? chord.notes.slice(1) : chord.notes;
+      for (const [t, length] of organ) voicing.forEach((pitch, k) =>
+        note(11, pitch + (length < 1 || lowTrombone ? 12 : 0), t0 + t * beat + k * .003, length * beat, (t % 1 === .5 ? 74 : 60) - (soft ? 8 : 0), .003));
     }
     if (has('piano') && !Array.isArray(spec.lines?.piano)) {
       // Piano vertical: contratemps, «bounce» de music-hall (baix a l'esquerra, acords a la dreta),
