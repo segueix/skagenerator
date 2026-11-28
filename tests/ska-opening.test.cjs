@@ -45,7 +45,7 @@ function assertWindOpening(song, context) {
 }
 
 test('les cançons de ska amb veu comencen amb la secció de vents sencera fent el riff', () => {
-  for (const [key] of Object.entries(engine.SUBGENRES).filter(([, genre]) => genre.style === 'ska')) {
+  for (const [key] of Object.entries(engine.SUBGENRES).filter(([, genre]) => genre.style === 'ska' && !genre.experimental)) {
     for (const seed of [11, 22, 33, 44, 55, 66]) {
       const song = builder.createAutoSong(engine, key, { seed, candidates: 1 });
       assertWindOpening(song, `${key} ${seed}`);
@@ -81,7 +81,7 @@ test('el crescendo dels vents fa servir el control d\'expressió i no talla la n
 
 test('ska instrumental: cap cançó comença amb la trompeta de protagonista, i les introduccions varien', () => {
   const intros = new Set();
-  for (const [key] of Object.entries(engine.SUBGENRES).filter(([, genre]) => genre.style === 'ska')) for (const seed of [11, 22, 33, 44, 55, 66]) {
+  for (const [key] of Object.entries(engine.SUBGENRES).filter(([, genre]) => genre.style === 'ska' && !genre.experimental)) for (const seed of [11, 22, 33, 44, 55, 66]) {
     const song = builder.createAutoSong(engine, key, { seed, candidates: 1, vocal: false });
     const leads = [...song.sections].sort((a, b) => a.start - b.start).flatMap(sec => sec.leads.map(([offset, bars, role]) => ({ sec, offset, role })));
     const first = leads.find(l => l.role !== 'rhythm');

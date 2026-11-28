@@ -26,7 +26,7 @@ test('lletra automàtica: totes les frases es poden cantar i cada tema té prou 
 });
 
 test('cançó automàtica amb lletra en anglès: la veu la segueix, la tornada es repeteix i el títol és el hook', () => {
-  for (const key of Object.keys(engine.SUBGENRES)) {
+  for (const key of Object.keys(engine.SUBGENRES).filter(key => !engine.SUBGENRES[key].experimental)) {
     const song = builder.createAutoSong(engine, key, { minutes: 3, seed: 17, autoLyrics: 'en', recent: [], liked: [] });
     assert.equal(song.settings.lang, 'en');
     const sung = song.sections.filter(s => s.lyrics);

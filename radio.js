@@ -204,13 +204,14 @@
   // filler: cal una cançó per omplir la cua mentre Umidaji en canta una altra (o no hi ha banc de veu).
   function chooseSong(filler = false) {
     const choice = pickSong(filler);
-    if (activeFavorite()) favoriteTurn = choice.song.settings.subgenre !== favorite;
+    if (activeFavorite()) favoriteTurn = !!engine.SUBGENRES[favorite]?.experimental || choice.song.settings.subgenre !== favorite;
     return choice;
   }
   function pickSong(filler) {
     // Torn del subgènere principal: només en sonen d'aquest; altrament, de qualsevol altre.
     const main = activeFavorite(), chosenStyle = batucadaStyle();
-    const fits = e => chosenStyle ? e.subgenre === chosenStyle : !main || (favoriteTurn ? e.subgenre === main : e.subgenre !== main);
+    const pianoOnly = main === 'pianoska';
+    const fits = e => chosenStyle ? e.subgenre === chosenStyle : pianoOnly ? e.subgenre === main : !engine.SUBGENRES[e.subgenre]?.experimental && (!main || (favoriteTurn ? e.subgenre === main : e.subgenre !== main));
     const all = readHistory(), history = all.filter(fits), queued = [current?.id, ...queue.map(t => t.id), ...played.slice(-REPLAY_MEMORY)];
     // Amb prou repertori cantat, la cua s'omple amb cançons que t'han agradat i ja tenen veu.
     const repertoire = instrumental ? [] : history.filter(e => inStation(e.style) && e.vote === 1 && savedTakes.has(e.id));
@@ -245,7 +246,7 @@
     // A l'emissora Ska-Punk els dos estils s'alternen (tres de cada quatre vegades canvia d'estil).
     const lastStyle = engine.SUBGENRES[lastSubgenre]?.style;
     const style = main && favoriteTurn ? engine.SUBGENRES[main].style : station !== 'mix' ? station : !lastStyle ? pickOne(['ska', 'punk']) : Math.random() < .75 ? (lastStyle === 'ska' ? 'punk' : 'ska') : lastStyle;
-    const keys = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === style && (!main || favoriteTurn || key !== main));
+    const keys = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === style && !engine.SUBGENRES[key].experimental && (!main || favoriteTurn || key !== main));
     const fresh = keys.filter(key => key !== lastSubgenre);
     const subgenre = main && favoriteTurn ? main : pickOne(fresh.length ? fresh : keys);
     // Les que ja esperen torn també compten com a recents.
@@ -486,7 +487,7 @@
           if (mine !== session) { URL.revokeObjectURL(track.url); break; }
           if (openingChoice?.id === track.id) {
             lastSubgenre = track.song.settings.subgenre;
-            if (activeFavorite()) favoriteTurn = lastSubgenre !== favorite;
+            if (activeFavorite()) favoriteTurn = !!engine.SUBGENRES[favorite]?.experimental || lastSubgenre !== favorite;
             openingChoice = null;
           }
           queue.push(track); failures = 0;
@@ -710,7 +711,7 @@
     }));
   }
   async function generateMelodyTest() {
-    const subgenres = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska');
+    const subgenres = Object.keys(engine.SUBGENRES).filter(key => engine.SUBGENRES[key].style === 'ska' && !engine.SUBGENRES[key].experimental);
     const key = $('melody-genre').value || pickOne(subgenres);
     closeMelodyTest();
     showMelodyForm(null);
@@ -1597,7 +1598,7 @@
   $('radio-play').addEventListener('click', togglePlay);
   $('radio-skip').addEventListener('click', skip);
   $('radio-retry').addEventListener('click', () => { failures = 0; setPrep({ stage: 'compose', value: 0 }); if (waiting) playSilence(); fill(session); });
-  for (const [key, info] of Object.entries(engine.SUBGENRES)) if (info.style === 'ska') $('melody-genre').append(new Option(info.name, key));
+  for (const [key, info] of Object.entries(engine.SUBGENRES)) if (info.style === 'ska' && !info.experimental) $('melody-genre').append(new Option(info.name, key));
   $('melody-open').addEventListener('click', () => showMelodyTest());
   $('melody-new').addEventListener('click', generateMelodyTest);
   $('melody-response').addEventListener('submit', event => { event.preventDefault(); saveMelodyResponse(); });

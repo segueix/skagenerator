@@ -225,6 +225,7 @@
         || (s.texture !== undefined && !['unison', 'harmony'].includes(s.texture)) || (s.themeVariant !== undefined && (!Number.isInteger(s.themeVariant) || s.themeVariant < 0 || s.themeVariant > 3))
         || (s.leads !== undefined && (!Array.isArray(s.leads) || s.leads.some(l => !Array.isArray(l) || l.length !== 3 || !Number.isInteger(l[0]) || !Number.isInteger(l[1]) || l[0] < 0 || l[1] < 1 || l[0] + l[1] > s.bars || !builder.LEAD_ROLES.includes(l[2]))))
         || (s.feel !== undefined && (!s.feel || typeof s.feel !== 'object' || Object.values(s.feel).some(f => ![.5, 2].includes(f)))) || (s.energy !== undefined && (!Number.isInteger(s.energy) || s.energy < 10 || s.energy > 100)) || (s.mix !== undefined && (!s.mix || typeof s.mix !== 'object' || Array.isArray(s.mix))) || typeof s.lyrics !== 'string' || s.lyrics.length > 5000) fail('Secció no vàlida');
+      if (s.pianoSka !== undefined && !window.SkaPianoSka.validScore(s.pianoSka, s.bars)) fail('Partitura Piano Ska no vàlida');
       ids.add(s.id); end = s.start + s.bars;
     }
     if (!Array.isArray(value.clips) || value.clips.length > MAX_CLIPS || value.clips.some(c => !c || typeof c !== 'object')) fail('Instruments no vàlids');
@@ -390,6 +391,10 @@
         const lyric = engine.analyzeLyrics(seg.section?.lyrics || '', s.settings.lang);
         if (lyric.syllables.length) Object.assign(part, lyric);
       }
+    }
+    if (s.settings.subgenre === 'pianoska' && seg.section?.pianoSka && window.SkaPianoSka.validScore(seg.section.pianoSka, seg.bars)) {
+      part.pianoSka = seg.section.pianoSka;
+      part.instruments = part.instruments.includes('piano') ? ['piano'] : [];
     }
     return part;
   }
@@ -2188,7 +2193,9 @@
       item.append(select, text); list.append(item);
     });
     $('auto-lyrics-panel').classList.toggle('filled', lyricSheet.length > 0);
-    $('auto-vocal').disabled = lyricSheet.length > 0; $('auto-english').disabled = lyricSheet.length > 0;
+    const pianoOnly = $('auto-subgenre').value === 'pianoska';
+    $('auto-vocal').disabled = pianoOnly || lyricSheet.length > 0; $('auto-english').disabled = pianoOnly || lyricSheet.length > 0;
+    $('auto-lyrics').disabled = pianoOnly;
   }
   $('auto-lyrics').addEventListener('input', () => { lyricSheet = builder.parseLyricsSheet($('auto-lyrics').value); renderLyricSheet(); });
   // Forma de la cançó en text curt: «intro › estrofa › tornada ×2 › …».
@@ -2208,7 +2215,7 @@
   fillSelect($('auto-guitars'), Object.entries(builder.GUITAR_SETUPS).map(([n, label]) => [n, label[0].toUpperCase() + label.slice(1)]), '3');
   const showGuitars = () => { $('auto-guitars-field').hidden = engine.SUBGENRES[$('auto-subgenre').value].style !== 'punk'; };
   showGuitars();
-  $('auto-subgenre').addEventListener('change', () => { fillAutoKeys(); showGuitars(); renderAutoDescription(); });
+  $('auto-subgenre').addEventListener('change', () => { fillAutoKeys(); showGuitars(); renderAutoDescription(); renderLyricSheet(); });
   $('auto-minutes').addEventListener('input', event => { const m = Number(event.target.value); $('auto-minutes-value').textContent = `${Math.floor(m)}:${String(Math.round(m % 1 * 60)).padStart(2, '0')}`; });
   $('auto-create').addEventListener('click', async () => {
     if (busy) return;

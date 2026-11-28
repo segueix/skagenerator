@@ -3365,7 +3365,16 @@
         }
         return notes;
     }
+    // Subgènere instrumental experimental, amb la paleta harmònica nutty com a punt de partida.
+    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano'], timbres: {}, experimental: true, description: 'Piano sol: contratemps independents, motius complementaris, clímax i retorn al tema principal.' };
     function composeSongPart(settings, part) {
+        if (settings.subgenre === 'pianoska' && part.pianoSka) {
+            const score = part.pianoSka, spec = composeSongPart({ ...settings, subgenre: 'nutty' }, { ...part, pianoSka: undefined, instruments: part.instruments?.includes('piano') ? ['piano'] : [], layers: {}, guitarTakes: [], lineModes: {} });
+            const delta = Number(part.transpose || 0), notes = score.notes.map(n => [n[0], Math.max(0, Math.min(127, n[1] + delta)), n[2], n[3], n[4]]);
+            const chords = score.chords.map(c => ({ ...c, root: c.root + delta, pcs: c.pcs.map(p => (p + delta + 12) % 12), notes: c.notes.map(p => p + delta) }));
+            const melody = notes.filter(n => n[4] === 'melody').map(n => [Math.floor(n[0]/4), n[0]%4, n[1], n[2]]);
+            return { ...spec, chords, melody, lines: { piano: melody }, pianoSkaNotes: spec.instruments.includes('piano') ? notes : [], drumLine: [], bassLine: [], guitarTakes: [] };
+        }
         if (!Object.hasOwn(SONG_PARTS, part.type)) throw new Error('Tipus de secció desconegut');
         const bars = Number(part.bars), bpm = Number(settings.bpm);
         let tonic = Number(settings.tonic);
