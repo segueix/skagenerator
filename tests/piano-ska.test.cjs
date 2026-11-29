@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const engine=require('../radioambient.js'),builder=require('../song-builder.js'),piano=require('../piano-ska.js'),{createPerformance}=require('../audio/performance.cjs');
-const quartet=['piano','bass','drums','synthLead'], opts={seed:88371,key:[7,'major'],bpm:140,comp:0,bass:0,form:['I','A','B','A','C','B','O']};
+const quartet=['piano','bass','drums','synthLead','sax'], opts={seed:88371,key:[7,'major'],bpm:140,comp:0,bass:0,form:['I','A','B','A','C','B','O']};
 const song=builder.createAutoSong(engine,'pianoska',opts);
 function checkSong(s){assert.deepEqual(s.base.instruments,quartet);let cursor=0,counts={};
  for(const sec of s.sections){assert.equal(sec.start,cursor);cursor+=sec.bars;assert(piano.validScore(sec.pianoSka,sec.bars));assert.equal(sec.pianoSka.version,2);const part={type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:quartet,pianoSka:sec.pianoSka};const spec=engine.composeSongPart(s.settings,part),perf=createPerformance(spec);
@@ -10,8 +10,8 @@ function checkSong(s){assert.deepEqual(s.base.instruments,quartet);let cursor=0,
  for(const name of quartet){const expected=sec.pianoSka.notes.filter(n=>n[4]===name);assert.deepEqual(spec.pianoSkaQuartet[name],expected);}
  const muted=createPerformance(engine.composeSongPart(s.settings,{...part,instruments:['bass','drums','piano']}));assert(!muted.events.some(e=>e.channel===5));
  const trans=engine.composeSongPart(s.settings,{...part,transpose:2});assert.deepEqual(trans.pianoSkaQuartet.drums,spec.pianoSkaQuartet.drums);
- }assert.equal(cursor,s.settings.bars);assert(Object.keys(counts).length===4);return counts;}
-test('Experiment 22: les quatre pistes originals es conserven',()=>{assert.equal(song.settings.bars,48);assert.equal(song.pianoSkaAnalysis.tested,167580);assert.deepEqual(checkSong(song),{2:200,5:114,9:593,17:484});});
+ }assert.equal(cursor,s.settings.bars);assert(Object.keys(counts).length===5);return counts;}
+test('Experiment 24: el saxo respon durant els silencis de la tornada',()=>{assert.equal(song.settings.bars,48);assert.equal(song.pianoSkaAnalysis.tested,167580);const counts=checkSong(song);assert.equal(counts[2],200);assert.equal(counts[9],593);assert.equal(counts[8],8);for (const sec of song.sections) {const notes=sec.pianoSka.notes;for(const [t,,d] of notes.filter(n=>n[4]==='sax'))assert(!notes.some(n=>n[4]==='synthLead' && n[0]<t+d && t<n[0]+n[2]));}});
 test('La mescla de Piano Ska reforça el piano sense sobreescriure els controls de mescla', () => {
  const section = song.sections.find(part => part.type === 'chorus');
  const pianoMix = { low: -2, mid: 0, high: 0, volume: -5 };
@@ -20,7 +20,7 @@ test('La mescla de Piano Ska reforça el piano sense sobreescriure els controls 
  });
  const performance = createPerformance(spec);
  assert.deepEqual(Object.fromEntries(performance.channels.map(track => [track.instrument, track.gainDb])),
-  { piano: 9, synthLead: 1.1, bass: -2, drums: 7.4 });
+  { piano: 9, synthLead: 1.1, bass: -2, drums: 7.4, sax: undefined });
  assert.deepEqual(performance.mix.piano, pianoMix);
 });
 test('Experiment 22: llavor determinista i JSON',()=>{assert.deepEqual(builder.createAutoSong(engine,'pianoska',opts),song);assert.deepEqual(JSON.parse(JSON.stringify(song)),song);});

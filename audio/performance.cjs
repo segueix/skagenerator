@@ -22,6 +22,7 @@ function createPerformance(spec, options = {}) {
       { channel: 5, bank: 0, program: 81, pan: 64, volume: 106, gainDb: 1.1, instrument: 'synthLead' },
       { channel: 2, bank: 2, program: 33, pan: 64, volume: 99, gainDb: -2, instrument: 'bass' },
       { channel: 9, bank: 0, program: 69, pan: 64, volume: 106, drums: true, gainDb: 7.4, instrument: 'drums' },
+      { channel: 8, bank: 2, program: 66, pan: 82, volume: 86, instrument: 'sax' },
     ];
     const channels=patches.filter(c=>spec.instruments.includes(c.instrument)),events=[];
     for(const c of channels){const active=new Map(),notes=spec.pianoSkaQuartet[c.instrument]||[];
