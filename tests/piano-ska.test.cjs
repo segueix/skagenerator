@@ -61,3 +61,13 @@ test('La veu de Piano Ska pot fer servir l\'instrument de la referència fixa',(
  assert(!createPerformance(engine.composeSongPart(song.settings,{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:['piano','bass','drums'],pianoSka:sec.pianoSka,pianoSkaVoice:v2})).events.some(e=>e.channel===18));
  assert.equal(createPerformance(spec).channels.find(c=>c.instrument==='synthLead').program,81);
 });
+
+test('El piano pren la melodia durant un compàs de cada frase cantada', () => {
+ for (const section of song.sections.filter(s => ['verse', 'chorus', 'bridge'].includes(s.type))) {
+  const notes = section.pianoSka.notes;
+  for (let at = 8; at < section.bars * 4; at += 16) {
+   assert(notes.some(([t,p,,,instrument]) => t >= at && t < at+4 && p >= 60 && instrument === 'piano'));
+   assert(!notes.some(([t,,d,,instrument]) => t < at+4 && t+d > at+1e-6 && instrument === 'synthLead'));
+  }
+ }
+});
