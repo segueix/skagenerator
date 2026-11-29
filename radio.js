@@ -1335,7 +1335,9 @@
   // Referència fixa, fora de la llista editable, les purgues i la rotació.
   // El fitxer d'àudio es desa només al dispositiu (no es publica al repositori).
   let referenceCard = null, referenceAudio = null, referenceUrl = null;
-  function referenceStore(mode, value) {
+  let referenceScore = null;
+  const referenceScoreKey = 'madness-it-must-be-love-score';
+  function referenceStore(mode, value, key = 'madness-it-must-be-love') {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open('radiospam.reference', 1);
       req.onupgradeneeded = () => req.result.createObjectStore('audio');
@@ -1344,12 +1346,21 @@
         const db = req.result;
         try {
           const tx = db.transaction('audio', mode), store = tx.objectStore('audio');
-          const op = mode === 'readwrite' ? (value === null ? store.delete('madness-it-must-be-love') : store.put(value, 'madness-it-must-be-love')) : store.get('madness-it-must-be-love');
+          const op = mode === 'readwrite' ? (value === null ? store.delete(key) : store.put(value, key)) : store.get(key);
           tx.oncomplete = () => { const result = op.result; db.close(); resolve(result); };
           tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || Error('No es pot desar la referència')); };
         } catch (error) { db.close(); reject(error); }
       };
     });
+  }
+  function validReferenceScore(data) {
+    return data?.format === 'skagenerator-reference' && data.version === 1
+      && Number.isFinite(data.seconds) && data.seconds > 0 && data.seconds <= 600
+      && Array.isArray(data.tempoMap) && data.tempoMap.length > 0 && data.tempoMap.length <= 2048
+      && data.tempoMap.every(t => Number.isFinite(t.beat) && t.beat >= 0 && Number.isFinite(t.seconds) && t.seconds >= 0 && Number.isFinite(t.bpm) && t.bpm > 0)
+      && Array.isArray(data.tracks) && data.tracks.length > 0 && data.tracks.length <= 64
+      && data.tracks.every(t => Array.isArray(t.notes) && t.notes.length <= 50000 && t.notes.every(n => Array.isArray(n) && n.length === 4 && Number.isFinite(n[0]) && n[0]>=0 && Number.isInteger(n[1]) && n[1]>=0 && n[1]<=127 && Number.isFinite(n[2]) && n[2]>0 && Number.isInteger(n[3]) && n[3]>=1 && n[3]<=127))
+      && Array.isArray(data.performance?.channels) && Array.isArray(data.performance?.events);
   }
   function pinnedReference() {
     if (referenceCard) return referenceCard;
@@ -1399,7 +1410,40 @@
       catch { attach(file); label.hidden = false; status.textContent = 'Àudio disponible durant aquesta sessió; el navegador no l’ha pogut desar.'; }
       finally { input.disabled = false; remove.disabled = false; input.value = ''; }
     });
-    actions.append(label, remove, status); item.append(head, actions, player);
+    const scoreActions = make('div', 'history-song-actions');
+    const scoreLabel = make('label', 'radio-button', 'Importa la partitura JSON');
+    const scoreInput = make('input', ''); scoreInput.type = 'file'; scoreInput.accept = '.json,application/json'; scoreInput.hidden = true; scoreLabel.append(scoreInput);
+    const scoreStatus = make('small', '', 'Recuperant la partitura…');
+    const scoreDownload = make('button', 'radio-button', 'Descarrega la partitura'); scoreDownload.type = 'button'; scoreDownload.hidden = true;
+    const scoreRemove = make('button', 'radio-button', 'Esborra la partitura'); scoreRemove.type = 'button'; scoreRemove.hidden = true;
+    const showScore = data => {
+      referenceScore = data;
+      scoreDownload.hidden = scoreRemove.hidden = !data;
+      scoreStatus.textContent = data ? data.tracks.length + ' pistes · ' + data.tracks.reduce((n,t)=>n+t.notes.length,0) + ' notes · disponible a les exportacions de valoracions.' : 'Importa el JSON de referència per comparar les melodies amb una IA.';
+    };
+    scoreInput.disabled = true;
+    referenceStore('readonly', undefined, referenceScoreKey).then(data => showScore(validReferenceScore(data)?data:null)).catch(()=>showScore(null)).finally(()=>{scoreInput.disabled=false;});
+    scoreInput.addEventListener('change', async () => {
+      const file=scoreInput.files?.[0]; if(!file) return;
+      scoreInput.disabled=scoreRemove.disabled=true;
+      try {
+        if(file.size > 10*1024*1024) throw Error('Fitxer massa gran');
+        const data=JSON.parse(await file.text());
+        if(!validReferenceScore(data)) throw Error('Format de referència no vàlid');
+        await referenceStore('readwrite',data,referenceScoreKey); showScore(data);
+      } catch(error) { scoreStatus.textContent='No s’ha pogut importar la partitura: '+reasonOf(error); }
+      finally { scoreInput.disabled=scoreRemove.disabled=false; scoreInput.value=''; }
+    });
+    scoreDownload.addEventListener('click',()=>{if(referenceScore)studio.download(new Blob([JSON.stringify(referenceScore)],{type:'application/json'}),'madness_referencia_skagenerator.json');});
+    scoreRemove.addEventListener('click',async()=>{
+      if(!window.confirm('Vols esborrar la partitura JSON? L’àudio i la referència fixa es conservaran.'))return;
+      scoreRemove.disabled=scoreInput.disabled=true;
+      try{await referenceStore('readwrite',null,referenceScoreKey);showScore(null);}
+      catch{scoreStatus.textContent='No s’ha pogut esborrar la partitura.';}
+      finally{scoreRemove.disabled=scoreInput.disabled=false;}
+    });
+    scoreActions.append(scoreLabel,scoreDownload,scoreRemove,scoreStatus);
+    actions.append(label, remove, status); item.append(head, actions, player, scoreActions);
     referenceCard = item;
     referenceStore('readonly').then(blob => { if (blob instanceof Blob && blob.size) attach(blob); else { label.hidden = false; status.textContent = 'Importa una vegada la gravació de referència.'; } }).catch(() => { label.hidden = false; status.textContent = 'Importa l’àudio de referència en aquest navegador.'; });
     return item;
@@ -1544,16 +1588,18 @@
       if (historyPlayback) { cancelHistoryPlayback(); if (!station && !current) audio.pause(); }
     }
   }
-  function exportHistory(everything) {
+  async function exportHistory(everything) {
     const all = readHistory(), list = all.filter(e => everything || e.vote || e.comment?.trim());
     const tests = exportMelodyTests(readMelodyTests(), all).filter(test => everything || test.vote || test.comment ||
       test.variants.some(variant => variant.fullSong?.vote || variant.fullSong?.comment));
-    if (!list.length && !tests.length) { toast(everything ? 'L’historial és buit.' : 'Encara no hi ha cap cançó votada o comentada.'); return; }
+    const reference = referenceScore || await referenceStore('readonly', undefined, referenceScoreKey).catch(()=>null);
+    if (!list.length && !tests.length && !validReferenceScore(reference)) { toast(everything ? 'L’historial és buit.' : 'Encara no hi ha cap cançó votada o comentada.'); return; }
     try {
       const report = builder.feedbackReport(engine, list.map(e => ({ rating: e.vote === 1 ? 5 : e.vote === -1 ? 1 : 0, created: e.created,
         song: { ...e.song, comments: e.comment?.trim() ? [{ id: 'radio-comment', bar: null, tag: 'general', mood: e.vote === -1 ? 'bad' : e.vote === 1 ? 'good' : 'idea', text: e.comment.trim(), created: e.commented || e.created }] : [] } })));
       report.format = 'radiospam-feedback';
       report.melodyTests = tests;
+      if(validReferenceScore(reference)) report.reference = reference;
       report.about = 'Cançons que han sonat a Radio Spam, amb el vot (up, down o null), el comentari, quantes vegades han sonat, el resum de les decisions de composició i el projecte complet. «rating» és 5 per a 👍 i 1 per a 👎.';
       report.songs.forEach((item, i) => Object.assign(item, { station: list[i].style, vote: list[i].vote === 1 ? 'up' : list[i].vote === -1 ? 'down' : null,
         sung: !!list[i].sung,
@@ -1562,7 +1608,7 @@
       report.totals = { songs: report.songs.length, melodyTests: tests.length, up: list.filter(e => e.vote === 1).length, down: list.filter(e => e.vote === -1).length, comments: list.filter(e => e.comment?.trim()).length };
       const name = `radiospam-${everything ? 'historial' : 'valoracions'}-${new Date().toISOString().slice(0, 10)}.json`;
       studio.download(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), name);
-      toast(`Exportades ${report.totals.songs} cançons (👍 ${report.totals.up} · 👎 ${report.totals.down} · 💬 ${report.totals.comments}) i ${tests.length} proves de melodia.`);
+      toast(`Exportades ${report.totals.songs} cançons (👍 ${report.totals.up} · 👎 ${report.totals.down} · 💬 ${report.totals.comments}) i ${tests.length} proves de melodia.${report.reference ? ' Inclou la partitura de referència.' : ''}`);
     } catch (error) { console.error(error); toast(`No s’ha pogut exportar: ${reasonOf(error)}`); }
   }
 
