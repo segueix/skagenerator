@@ -25,15 +25,16 @@ function createPerformance(spec, options = {}) {
       { channel: 8, bank: 2, program: 66, pan: 82, volume: 86, instrument: 'sax' },
     ];
     // Veu: el mateix so que la melodia de la referència fixa, si n'hi ha cap de desada.
-    // (+4 dB: compensa la mescla pròpia de Piano Ska, pensada per al Saw Lead.)
-    const voice=spec.pianoSkaVoice, int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b, layers=[];
+    // La mescla de partida de Piano Ska per a la melodia (-4 dB, menys mitjos i aguts) es neutralitza
+    // i només hi queden els ajustos de l'usuari, com a la referència.
+    const voice=spec.pianoSkaVoice, int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b, layers=[];let fromReference=false;
     const voicePatch=(v,channel)=>({channel,bank:v.bank,program:v.program,pan:int(v.pan,0,127)?v.pan:64,volume:int(v.volume,1,127)?v.volume:106,instrument:'synthLead',
-      gainDb:4+(Number.isFinite(v.gainDb)&&Math.abs(v.gainDb)<=24?v.gainDb:0)+(Number.isFinite(v.mixVolume)&&Math.abs(v.mixVolume)<=24?v.mixVolume:0),
+      gainDb:(Number.isFinite(v.gainDb)&&Math.abs(v.gainDb)<=24?v.gainDb:0)+(Number.isFinite(v.mixVolume)&&Math.abs(v.mixVolume)<=24?v.mixVolume:0),
       ...(typeof v.instrument==='string'&&/^[a-zA-Z0-9]{1,24}$/.test(v.instrument)?{tone:v.instrument}:{}),...(int(v.reverb,0,127)?{reverb:v.reverb}:{})});
     const ccOf=v=>Object.entries(v.cc&&typeof v.cc==='object'?v.cc:{}).filter(([k,x])=>int(Number(k),0,127)&&int(x,0,127)).map(([k,x])=>[Number(k),x]);
     if(voice&&int(voice.bank,0,127)&&int(voice.program,0,127)){
       const i=patches.findIndex(c=>c.instrument==='synthLead');
-      patches[i]={...voicePatch(voice,5),cc:ccOf(voice)};
+      patches[i]={...voicePatch(voice,5),cc:ccOf(voice)};fromReference=true;
       (Array.isArray(voice.layers)?voice.layers:[]).slice(0,2).forEach((l,k)=>{if(l&&int(l.bank,0,127)&&int(l.program,0,127)&&[-24,-12,0,12,24].includes(l.transpose??0))layers.push({...voicePatch(l,18+k),cc:ccOf(l),transpose:l.transpose??0});});
     }
     const channels=[...patches,...layers].filter(c=>spec.instruments.includes(c.instrument)),events=[];
@@ -47,10 +48,15 @@ function createPerformance(spec, options = {}) {
         events.push({type:'on',channel:c.channel,note:pitch,time,velocity});const off={type:'off',channel:c.channel,note:pitch,time:end,start:time};events.push(off);active.set(pitch,off);
       }
     }
+    let mix=spec.mix||{};
+    if(fromReference&&spec.instruments.includes('synthLead')){
+      const m=mix.synthLead||{},n=x=>Number.isFinite(x)?x:0;
+      mix={...mix,synthLead:{low:n(m.low),mid:n(m.mid)+1,high:n(m.high)+2,volume:n(m.volume)+4}};
+    }
     const rank={off:0,cc:1,on:2};
     events.sort((a,b)=>a.time-b.time||rank[a.type]-rank[b.type]);
     for(const c of channels){delete c.cc;delete c.transpose;}
-    return {channels,events,seconds:spec.seconds,seed:spec.seed,type:spec.type,mix:spec.mix||{},baseVolume:spec.baseVolume||{},fx:{},colors:{}};
+    return {channels,events,seconds:spec.seconds,seed:spec.seed,type:spec.type,mix,baseVolume:spec.baseVolume||{},fx:{},colors:{}};
   }
   // Partitura explícita de Piano Ska: notes compostes i motor rítmic natiu.
   if (Array.isArray(spec.pianoSkaNotes)) {
