@@ -24,22 +24,32 @@ function createPerformance(spec, options = {}) {
       { channel: 9, bank: 0, program: 69, pan: 64, volume: 106, drums: true, gainDb: 7.4, instrument: 'drums' },
       { channel: 8, bank: 2, program: 66, pan: 82, volume: 86, instrument: 'sax' },
     ];
-    // Veu: el mateix instrument que la melodia de la referència fixa, si n'hi ha cap de desada.
-    const voice=spec.pianoSkaVoice, int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
+    // Veu: el mateix so que la melodia de la referència fixa, si n'hi ha cap de desada.
+    // (+4 dB: compensa la mescla pròpia de Piano Ska, pensada per al Saw Lead.)
+    const voice=spec.pianoSkaVoice, int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b, layers=[];
+    const voicePatch=(v,channel)=>({channel,bank:v.bank,program:v.program,pan:int(v.pan,0,127)?v.pan:64,volume:int(v.volume,1,127)?v.volume:106,instrument:'synthLead',
+      gainDb:4+(Number.isFinite(v.gainDb)&&Math.abs(v.gainDb)<=24?v.gainDb:0)+(Number.isFinite(v.mixVolume)&&Math.abs(v.mixVolume)<=24?v.mixVolume:0),
+      ...(typeof v.instrument==='string'&&/^[a-zA-Z0-9]{1,24}$/.test(v.instrument)?{tone:v.instrument}:{}),...(int(v.reverb,0,127)?{reverb:v.reverb}:{})});
+    const ccOf=v=>Object.entries(v.cc&&typeof v.cc==='object'?v.cc:{}).filter(([k,x])=>int(Number(k),0,127)&&int(x,0,127)).map(([k,x])=>[Number(k),x]);
     if(voice&&int(voice.bank,0,127)&&int(voice.program,0,127)){
-      const lead=patches.find(c=>c.instrument==='synthLead');
-      Object.assign(lead,{bank:voice.bank,program:voice.program,gainDb:Number.isFinite(voice.gainDb)&&Math.abs(voice.gainDb)<=24?voice.gainDb:0,...(int(voice.volume,1,127)?{volume:voice.volume}:{}),...(int(voice.pan,0,127)?{pan:voice.pan}:{}),...(int(voice.reverb,0,127)?{reverb:voice.reverb}:{})});
+      const i=patches.findIndex(c=>c.instrument==='synthLead');
+      patches[i]={...voicePatch(voice,5),cc:ccOf(voice)};
+      (Array.isArray(voice.layers)?voice.layers:[]).slice(0,2).forEach((l,k)=>{if(l&&int(l.bank,0,127)&&int(l.program,0,127)&&[-24,-12,0,12,24].includes(l.transpose??0))layers.push({...voicePatch(l,18+k),cc:ccOf(l),transpose:l.transpose??0});});
     }
-    const channels=patches.filter(c=>spec.instruments.includes(c.instrument)),events=[];
+    const channels=[...patches,...layers].filter(c=>spec.instruments.includes(c.instrument)),events=[];
     for(const c of channels){const active=new Map(),notes=spec.pianoSkaQuartet[c.instrument]||[];
-      for(const [at,pitch,duration,velocity] of [...notes].sort((a,b)=>a[0]-b[0]||b[3]-a[3])){
+      for(const [controller,value] of c.cc||[])events.push({type:'cc',channel:c.channel,controller,value,time:0});
+      for(let [at,pitch,duration,velocity] of [...notes].sort((a,b)=>a[0]-b[0]||b[3]-a[3])){
+        if(c.transpose){pitch+=c.transpose;if(pitch<0||pitch>127)continue;}
         if(!Number.isFinite(at)||!Number.isInteger(pitch)||pitch<0||pitch>127||!Number.isFinite(duration)||duration<=0||!Number.isInteger(velocity)||velocity<1||velocity>127)throw Error('Nota Quartet Ska no vàlida');
         const time=at*spec.beat,end=Math.min(spec.seconds-.001,(at+duration)*spec.beat);if(time<0||end<=time)continue;
         const previous=active.get(pitch);if(previous&&previous.time>time){if(previous.start===time)continue;previous.time=Math.max(previous.start+.0001,time-.0001);}
         events.push({type:'on',channel:c.channel,note:pitch,time,velocity});const off={type:'off',channel:c.channel,note:pitch,time:end,start:time};events.push(off);active.set(pitch,off);
       }
     }
-    events.sort((a,b)=>a.time-b.time||(a.type==='off'?0:1)-(b.type==='off'?0:1));
+    const rank={off:0,cc:1,on:2};
+    events.sort((a,b)=>a.time-b.time||rank[a.type]-rank[b.type]);
+    for(const c of channels){delete c.cc;delete c.transpose;}
     return {channels,events,seconds:spec.seconds,seed:spec.seed,type:spec.type,mix:spec.mix||{},baseVolume:spec.baseVolume||{},fx:{},colors:{}};
   }
   // Partitura explícita de Piano Ska: notes compostes i motor rítmic natiu.

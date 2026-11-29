@@ -1338,9 +1338,10 @@
   let referenceScore = null, referenceScoreAudio = null;
   const referenceScoreKey = 'madness-it-must-be-love-score';
   // El timbre de la melodia de la referència és la veu de Piano Ska (el llegeix sample-audio.js).
-  const PIANO_SKA_VOICE_KEY = 'skagenerator.pianoSkaVoice';
+  const PIANO_SKA_VOICE_KEY = 'skagenerator.pianoSkaVoice', PIANO_SKA_VOICE_CHANNEL_KEY = 'skagenerator.pianoSkaVoiceChannel';
+  function chosenVoiceChannel() { try { const n = Number(localStorage.getItem(PIANO_SKA_VOICE_CHANNEL_KEY)); return localStorage.getItem(PIANO_SKA_VOICE_CHANNEL_KEY) !== null && Number.isInteger(n) ? n : undefined; } catch { return undefined; } }
   function syncPianoSkaVoice(data) {
-    const voice = data ? window.SkaPianoSka?.referenceVoice?.(data) : null;
+    const voice = data ? window.SkaPianoSka?.referenceVoice?.(data, chosenVoiceChannel()) : null;
     try { if (voice) localStorage.setItem(PIANO_SKA_VOICE_KEY, JSON.stringify(voice)); else localStorage.removeItem(PIANO_SKA_VOICE_KEY); } catch {}
     return voice;
   }
@@ -1427,6 +1428,23 @@
     const scoreDownload = make('button', 'radio-button', 'Descarrega la partitura'); scoreDownload.type = 'button'; scoreDownload.hidden = true;
     const scoreRemove = make('button', 'radio-button', 'Esborra la partitura'); scoreRemove.type = 'button'; scoreRemove.hidden = true;
     const scorePlay = make('button', 'radio-button', '▶ Reprodueix la partitura'); scorePlay.type='button'; scorePlay.hidden=true;
+    // Quin canal de la referència fa de veu a Piano Ska (automàtic o triat a mà).
+    const voiceLabel = make('label', 'history-voice-pick', 'Veu de Piano Ska: ');
+    const voiceSelect = make('select', ''); voiceLabel.append(voiceSelect); voiceLabel.hidden = true;
+    const voiceStatus = make('small', '', '');
+    const describeVoice = voice => !voice ? '' : 'La veu de Piano Ska fa servir el canal ' + voice.channel + ' de la referència (' + voice.instrument + ', banc ' + voice.bank + ', programa ' + voice.program + ')' + (voice.layers?.length ? ', doblat per ' + voice.layers.map(l => 'el canal ' + l.channel + ' (' + l.instrument + (l.transpose ? ', ' + (l.transpose > 0 ? '+' : '') + l.transpose / 12 + ' octava' : '') + ')').join(' i ') : '') + '.';
+    const fillVoice = data => {
+      const list = data ? window.SkaPianoSka?.referenceChannels?.(data) || [] : [], picked = chosenVoiceChannel();
+      voiceSelect.replaceChildren(make('option', '', 'Automàtic'));
+      voiceSelect.firstChild.value = '';
+      for (const c of list.filter(c => c.notes)) { const o = make('option', '', 'Canal ' + c.channel + ' · ' + (c.name ? c.name + ' · ' : '') + c.instrument + ' ' + c.bank + ':' + c.program + ' · ' + c.notes + ' notes'); o.value = String(c.channel); voiceSelect.append(o); }
+      voiceSelect.value = picked !== undefined && list.some(c => c.channel === picked) ? String(picked) : '';
+      voiceLabel.hidden = !list.length;
+    };
+    voiceSelect.addEventListener('change', () => {
+      try { if (voiceSelect.value === '') localStorage.removeItem(PIANO_SKA_VOICE_CHANNEL_KEY); else localStorage.setItem(PIANO_SKA_VOICE_CHANNEL_KEY, voiceSelect.value); } catch {}
+      voiceStatus.textContent = describeVoice(referenceScore ? syncPianoSkaVoice(referenceScore) : null) + ' S’aplica a les cançons que es generin a partir d’ara.';
+    });
     const scorePlayer = make('audio', ''); scorePlayer.controls=true; scorePlayer.hidden=true; scorePlayer.style.width='100%';
     referenceScoreAudio=scorePlayer;
     let scoreUrl=null, renderToken=0;
@@ -1435,8 +1453,9 @@
       resetScoreAudio();
       referenceScore = data;
       const voice = data ? syncPianoSkaVoice(data) : null;
+      fillVoice(data); voiceStatus.textContent = describeVoice(voice);
       scoreDownload.hidden = scoreRemove.hidden = scorePlay.hidden = !data;
-      scoreStatus.textContent = data ? data.tracks.length + ' pistes · ' + data.tracks.reduce((n,t)=>n+t.notes.length,0) + ' notes · disponible a les exportacions de valoracions.' + (voice ? ' La veu de Piano Ska fa servir el mateix instrument que la melodia (banc ' + voice.bank + ', programa ' + voice.program + ').' : '') : 'Importa el JSON de referència per comparar les melodies amb una IA.';
+      scoreStatus.textContent = data ? data.tracks.length + ' pistes · ' + data.tracks.reduce((n,t)=>n+t.notes.length,0) + ' notes · disponible a les exportacions de valoracions.' : 'Importa el JSON de referència per comparar les melodies amb una IA.';
     };
     scoreInput.disabled = true;
     referenceStore('readonly', undefined, referenceScoreKey).then(data => showScore(validReferenceScore(data)?data:null)).catch(()=>showScore(null)).finally(()=>{scoreInput.disabled=false;});
@@ -1486,7 +1505,7 @@
       catch{scoreStatus.textContent='No s’ha pogut esborrar la partitura.';}
       finally{scoreRemove.disabled=scoreInput.disabled=false;}
     });
-    scoreActions.append(scoreLabel,scorePlay,scoreDownload,scoreRemove,scoreStatus,scorePlayer);
+    scoreActions.append(scoreLabel,scorePlay,scoreDownload,scoreRemove,scoreStatus,voiceLabel,voiceStatus,scorePlayer);
     actions.append(label, remove, status); item.append(head, actions, player, scoreActions);
     referenceCard = item;
     referenceStore('readonly').then(blob => { if (blob instanceof Blob && blob.size) attach(blob); else { label.hidden = false; status.textContent = 'Importa una vegada la gravació de referència.'; } }).catch(() => { label.hidden = false; status.textContent = 'Importa l’àudio de referència en aquest navegador.'; });
