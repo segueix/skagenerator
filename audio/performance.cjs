@@ -24,6 +24,12 @@ function createPerformance(spec, options = {}) {
       { channel: 9, bank: 0, program: 69, pan: 64, volume: 106, drums: true, gainDb: 7.4, instrument: 'drums' },
       { channel: 8, bank: 2, program: 66, pan: 82, volume: 86, instrument: 'sax' },
     ];
+    // Veu: el mateix instrument que la melodia de la referència fixa, si n'hi ha cap de desada.
+    const voice=spec.pianoSkaVoice, int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
+    if(voice&&int(voice.bank,0,127)&&int(voice.program,0,127)){
+      const lead=patches.find(c=>c.instrument==='synthLead');
+      Object.assign(lead,{bank:voice.bank,program:voice.program,gainDb:Number.isFinite(voice.gainDb)&&Math.abs(voice.gainDb)<=24?voice.gainDb:0,...(int(voice.volume,1,127)?{volume:voice.volume}:{}),...(int(voice.pan,0,127)?{pan:voice.pan}:{}),...(int(voice.reverb,0,127)?{reverb:voice.reverb}:{})});
+    }
     const channels=patches.filter(c=>spec.instruments.includes(c.instrument)),events=[];
     for(const c of channels){const active=new Map(),notes=spec.pianoSkaQuartet[c.instrument]||[];
       for(const [at,pitch,duration,velocity] of [...notes].sort((a,b)=>a[0]-b[0]||b[3]-a[3])){

@@ -3366,7 +3366,7 @@
         return notes;
     }
     // Subgènere instrumental experimental, amb la paleta harmònica nutty com a punt de partida.
-    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano', 'bass', 'drums', 'synthLead'], timbres: {}, experimental: true, description: 'Piano a contratemps, baix i bateria de ska i melodia amb sintetitzador Saw Lead.' };
+    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano', 'bass', 'drums', 'synthLead'], timbres: {}, experimental: true, description: 'Piano a l’estil nutty (octaves, oom-pah i escalades), baix, bateria i saxo d’ska; la melodia fa servir l’instrument de la referència fixa de l’historial (Saw Lead si no n’hi ha).' };
     function composeSongPart(settings, part, fixedChords) {
         if (settings.subgenre === 'pianoska' && part.pianoSka) {
             const score = part.pianoSka, instruments = (part.instruments ?? settings.instruments ?? (score.notes.some(n => n[4] === 'sax') ? [...SUBGENRES.pianoska.base, 'sax'] : SUBGENRES.pianoska.base)).filter(n => ['piano', 'bass', 'drums', 'synthLead', 'sax'].includes(n));
