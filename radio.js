@@ -108,7 +108,7 @@
       if (!memoryHistory) toast('El navegador no deixa desar l’historial: exporta’l abans de tancar la pàgina.');
       memoryHistory = list;
     }
-    $('radio-history-count').textContent = list.length || '';
+    $('radio-history-count').textContent = list.length + readMelodyTests().length + 1;
   }
   function updateEntry(id, change) {
     const list = readHistory(), entry = list.find(e => e.id === id);
@@ -549,6 +549,7 @@
   }
   function chooseStation(style, firstTrack = null) {
     if (!STATIONS[style]) return;
+    referenceAudio?.pause();
     cancelHistoryPlayback();
     studio.stop();
     generationController?.abort();
@@ -1210,6 +1211,7 @@
     historyStatus();
   }
   async function playHistory(entry) {
+    referenceAudio?.pause();
     cancelHistoryPlayback();
     const controller = new AbortController(), action = { id: entry.id, title: entry.title, controller };
     historyPlayback = action;
@@ -1330,15 +1332,71 @@
       if (station) fill(session);
     }
   }
+  // Referència fixa, fora de la llista editable, les purgues i la rotació.
+  // El fitxer d'àudio es desa només al dispositiu (no es publica al repositori).
+  let referenceCard = null, referenceAudio = null, referenceUrl = null;
+  function referenceStore(mode, value) {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('radiospam.reference', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('audio');
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          const tx = db.transaction('audio', mode), store = tx.objectStore('audio');
+          const op = mode === 'readwrite' ? store.put(value, 'madness-it-must-be-love') : store.get('madness-it-must-be-love');
+          tx.oncomplete = () => { const result = op.result; db.close(); resolve(result); };
+          tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || Error('No es pot desar la referència')); };
+        } catch (error) { db.close(); reject(error); }
+      };
+    });
+  }
+  function pinnedReference() {
+    if (referenceCard) return referenceCard;
+    const item = make('li', 'history-item ska'), head = make('div', 'history-row'), text = make('div', 'history-text');
+    text.append(make('strong', '', 'Madness — It Must Be Love'), make('small', '', '📌 Referència fixa · versió de prova amb l’SkaGenerator · no es pot esborrar'));
+    head.append(text);
+    const actions = make('div', 'history-song-actions');
+    const status = make('small', '', 'Recuperant la gravació desada…');
+    const label = make('label', 'radio-button', 'Importa l’MP3 de referència');
+    const input = make('input', ''); input.type = 'file'; input.accept = 'audio/*,.mp3,.wav'; input.hidden = true; label.append(input); label.hidden = true;
+    const player = make('audio', ''); player.controls = true; player.preload = 'metadata'; player.hidden = true; player.style.width = '100%';
+    referenceAudio = player;
+    const attach = blob => {
+      if (referenceUrl) URL.revokeObjectURL(referenceUrl);
+      referenceUrl = URL.createObjectURL(blob); player.src = referenceUrl;
+      player.hidden = false; label.hidden = true; status.textContent = 'Gravació desada en aquest dispositiu.';
+    };
+    player.addEventListener('play', () => {
+      if (station || current || historyPlayback) { leaveStation(); openHistory(true); }
+      melodyAudio.pause(); studio.stop();
+    });
+    player.addEventListener('error', () => { status.textContent = 'No es pot reproduir aquest fitxer. Importa de nou l’MP3 de referència.'; label.hidden = false; });
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0]; if (!file) return;
+      if (!file.size || file.size > 50 * 1024 * 1024 || !(file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|flac)$/i.test(file.name))) {
+        status.textContent = 'Tria un fitxer d’àudio vàlid de fins a 50 MB.'; input.value = ''; return;
+      }
+      input.disabled = true;
+      try { await referenceStore('readwrite', file); attach(file); navigator.storage?.persist?.().catch(() => {}); }
+      catch { attach(file); label.hidden = false; status.textContent = 'Àudio disponible durant aquesta sessió; el navegador no l’ha pogut desar.'; }
+      finally { input.disabled = false; input.value = ''; }
+    });
+    actions.append(label, status); item.append(head, actions, player);
+    referenceCard = item;
+    referenceStore('readonly').then(blob => { if (blob instanceof Blob && blob.size) attach(blob); else { label.hidden = false; status.textContent = 'Importa una vegada la gravació de referència.'; } }).catch(() => { label.hidden = false; status.textContent = 'Importa l’àudio de referència en aquest navegador.'; });
+    return item;
+  }
   function renderHistory() {
     const all = readHistory();
     const tests = readMelodyTests();
-    $('radio-history-count').textContent = all.length + tests.length || '';
+    $('radio-history-count').textContent = all.length + tests.length + 1;
     if (!historyOpen) return;
     const showingTests = filter === 'melody';
     for (const row of $('radio-history').querySelectorAll('.history-tools, .history-manage, .history-hint, .history-actions:not(#melody-history-actions)')) row.hidden = showingTests;
     $('melody-history-actions').hidden = !showingTests;
     if (showingTests) {
+      referenceAudio?.pause();
       $('history-list-tools').hidden = true;
       $('history-bulk').hidden = true;
       $('radio-history-summary').textContent = `${tests.length} ${tests.length === 1 ? 'prova' : 'proves'} · ${tests.filter(test => test.vote || test.comment).length} amb resposta`;
@@ -1358,8 +1416,8 @@
     // No es redibuixa mentre s'escriu un comentari de la llista.
     if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
     const up = all.filter(e => e.vote === 1).length, down = all.filter(e => e.vote === -1).length, commented = all.filter(e => e.comment?.trim()).length;
-    $('radio-history-summary').textContent = all.length ? `${all.length} ${all.length === 1 ? 'cançó' : 'cançons'} · 👍 ${up} · 👎 ${down} · 💬 ${commented}` : '';
-    box.replaceChildren();
+    $('radio-history-summary').textContent = `${all.length} ${all.length === 1 ? 'cançó generada' : 'cançons generades'} · 1 referència fixa · 👍 ${up} · 👎 ${down} · 💬 ${commented}`;
+    box.replaceChildren(pinnedReference());
     for (const entry of list) {
       const item = make('li', `history-item ${entry.style}${current?.id === entry.id ? ' now' : ''}${selected.has(entry.id) ? ' picked' : ''}`);
       const head = make('div', 'history-row'), text = make('div', 'history-text');
@@ -1424,7 +1482,7 @@
       item.append(head, actions, comment); box.append(item);
       if (comment.value) requestAnimationFrame(grow);
     }
-    $('radio-history-empty').hidden = list.length > 0;
+    $('radio-history-empty').hidden = true;
     $('radio-history-empty').textContent = all.length ? 'Cap cançó amb aquest filtre.' : 'Encara no ha sonat cap cançó. Tria una emissora i comença a escoltar.';
     for (const button of document.querySelectorAll('[data-filter]')) button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
   }
@@ -1464,9 +1522,9 @@
       renderHistory();
       $('radio-history').scrollTop = 0;
       if (sungCatalog === null) Promise.all([takesReady, loadSung()]).then(renderHistory);
-    } else if (historyPlayback) {
-      cancelHistoryPlayback();
-      if (!station && !current) audio.pause();
+    } else {
+      referenceAudio?.pause();
+      if (historyPlayback) { cancelHistoryPlayback(); if (!station && !current) audio.pause(); }
     }
   }
   function exportHistory(everything) {
@@ -1495,6 +1553,7 @@
   function setView(view) {
     const radio = view !== 'studio';
     if (!radio) {
+      referenceAudio?.pause();
       melodyAudio.pause();
       if (onTrack && !audio.paused) { userPaused = true; audio.pause(); }
     }
@@ -1644,7 +1703,7 @@
     renderPlayer();
   });
 
-  $('radio-history-count').textContent = readHistory().length + readMelodyTests().length || '';
+  $('radio-history-count').textContent = readHistory().length + readMelodyTests().length + 1;
   if (root.classList.contains('radio-on')) $('theme-color').content = '#0c0b12';
   showScreen('home');
   window.RadioSpam = { get state() { return { station, waiting, filling, current: current && { id: current.id, title: current.song.title, seconds: current.seconds, replay: current.replay }, queued: queue.length, singing: parked && { title: parked.title, progress: parked.progress }, takes: savedTakes.size, repertoire: likedSung(), upcoming: queue[0] && { id: queue[0].id, title: queue[0].song.title }, prep }; } };
