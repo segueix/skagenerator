@@ -15,9 +15,14 @@ function createPerformance(spec, options = {}) {
     || !Number.isFinite(spec.seconds) || spec.seconds <= 0 || spec.seconds > 400 || !Array.isArray(spec.chords)
     || !Array.isArray(spec.melody) || !Array.isArray(spec.instruments) || !spec.instruments.length
     || spec.instruments.some(i => !['guitar', 'bass', 'drums', 'trumpet', 'trombone', 'synthLead', 'synthPad', 'synthBass', 'electronicDrums', 'sax', 'organ', 'piano', 'guitar2', 'guitar3', 'vocal'].includes(i))) throw new Error('Partitura no vàlida');
-  // Experiment 22: renderitza les quatre pistes explícites, sense recompondre-les.
+  // Les quatre pistes explícites del quartet amb la mescla calibrada a l'experiment 23.
   if (spec.pianoSkaQuartet) {
-    const patches=[{channel:17,bank:2,program:0,pan:55,volume:94,instrument:'piano'},{channel:5,bank:0,program:81,pan:64,volume:106,instrument:'synthLead'},{channel:2,bank:2,program:33,pan:64,volume:99,instrument:'bass'},{channel:9,bank:0,program:69,pan:64,volume:106,drums:true,gainDb:7.4,instrument:'drums'}];
+    const patches = [
+      { channel: 17, bank: 2, program: 0, pan: 55, volume: 94, gainDb: 9, instrument: 'piano' },
+      { channel: 5, bank: 0, program: 81, pan: 64, volume: 106, gainDb: 1.1, instrument: 'synthLead' },
+      { channel: 2, bank: 2, program: 33, pan: 64, volume: 99, gainDb: -2, instrument: 'bass' },
+      { channel: 9, bank: 0, program: 69, pan: 64, volume: 106, drums: true, gainDb: 7.4, instrument: 'drums' },
+    ];
     const channels=patches.filter(c=>spec.instruments.includes(c.instrument)),events=[];
     for(const c of channels){const active=new Map(),notes=spec.pianoSkaQuartet[c.instrument]||[];
       for(const [at,pitch,duration,velocity] of [...notes].sort((a,b)=>a[0]-b[0]||b[3]-a[3])){

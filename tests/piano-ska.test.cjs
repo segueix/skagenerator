@@ -12,6 +12,17 @@ function checkSong(s){assert.deepEqual(s.base.instruments,quartet);let cursor=0,
  const trans=engine.composeSongPart(s.settings,{...part,transpose:2});assert.deepEqual(trans.pianoSkaQuartet.drums,spec.pianoSkaQuartet.drums);
  }assert.equal(cursor,s.settings.bars);assert(Object.keys(counts).length===4);return counts;}
 test('Experiment 22: les quatre pistes originals es conserven',()=>{assert.equal(song.settings.bars,48);assert.equal(song.pianoSkaAnalysis.tested,167580);assert.deepEqual(checkSong(song),{2:200,5:114,9:593,17:484});});
+test('La mescla de Piano Ska reforça el piano sense sobreescriure els controls de mescla', () => {
+ const section = song.sections.find(part => part.type === 'chorus');
+ const pianoMix = { low: -2, mid: 0, high: 0, volume: -5 };
+ const spec = engine.composeSongPart(song.settings, {
+  ...section, revision: 1, instruments: quartet, mix: { piano: pianoMix },
+ });
+ const performance = createPerformance(spec);
+ assert.deepEqual(Object.fromEntries(performance.channels.map(track => [track.instrument, track.gainDb])),
+  { piano: 9, synthLead: 1.1, bass: -2, drums: 7.4 });
+ assert.deepEqual(performance.mix.piano, pianoMix);
+});
 test('Experiment 22: llavor determinista i JSON',()=>{assert.deepEqual(builder.createAutoSong(engine,'pianoska',opts),song);assert.deepEqual(JSON.parse(JSON.stringify(song)),song);});
 test('Experiment 22: durada de quatre minuts en menor',()=>{const s=builder.createAutoSong(engine,'pianoska',{seed:991,key:[9,'minor'],minutes:4});assert.equal(s.settings.mode,'minor');assert(s.settings.bars*240/s.settings.bpm>=225);assert(s.sections.length<=32);checkSong(s);});
 test('Compatibilitat amb les partitures de piano sol',()=>{const s=piano.createLegacySong(engine,()=>0,{seed:18821,key:[7,'major'],bpm:148,minutes:1.4});const sec=s.sections[0];assert(piano.validScore(sec.pianoSka,sec.bars));const spec=engine.composeSongPart({...s.settings,pianoSkaVersion:1},{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:['piano'],pianoSka:sec.pianoSka});assert.deepEqual(createPerformance(spec).channels.map(c=>c.instrument),['piano']);});
