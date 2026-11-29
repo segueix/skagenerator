@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { parseSoundBank, renderSampledPart, baseVolumeDb, createEqualizer, createLeslie, INSTRUMENT_GAIN_DB, REVERB, TAIL_SECONDS } from '../audio/render.mjs';
+import { parseSoundBank, renderSampledPart, referencePerformance, baseVolumeDb, createEqualizer, createLeslie, INSTRUMENT_GAIN_DB, REVERB, TAIL_SECONDS } from '../audio/render.mjs';
 import { tonewheelNote } from '../scripts/real-instruments.mjs';
 import real from '../real-instruments.json' with { type: 'json' };
 import { createPerformance } from '../audio/performance.cjs';
@@ -327,4 +327,12 @@ test('batucada: el final i els cops de tots arriben nets al limitador (no l\'obl
       assert(20 * Math.log10(least) > -4, `${rhythm} · ${sec.type}: el limitador abaixa ${(20 * Math.log10(least)).toFixed(1)} dB`);
     }
   }
+});
+
+
+test('una partitura importada es renderitza directament sense generar notes', async()=>{
+ const importedPerformance={seconds:1,channels:[{channel:5,bank:0,program:81,pan:64,volume:106,instrument:'synthLead'}],events:[{type:'on',channel:5,note:67,velocity:90,time:0},{type:'off',channel:5,note:67,time:.8}],mix:{},baseVolume:{}};
+ const score=referencePerformance(importedPerformance);assert.deepEqual(score.events,importedPerformance.events);assert.equal(score.channels[0].program,81);
+ assert.throws(()=>referencePerformance({...importedPerformance,channels:[{...importedPerformance.channels[0],channel:999}]}),/no vàlida/);
+ const pcm=await renderSampledPart(bank,{importedPerformance},16000);assert.equal(pcm.length,2);assert.equal(pcm[0].length,Math.round((1+TAIL_SECONDS)*16000));assert(pcm[0].some(n=>Math.abs(n)>.001));assert(pcm.every(c=>c.every(Number.isFinite)));
 });

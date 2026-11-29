@@ -549,7 +549,7 @@
   }
   function chooseStation(style, firstTrack = null) {
     if (!STATIONS[style]) return;
-    referenceAudio?.pause();
+    referenceAudio?.pause(); referenceScoreAudio?.pause();
     cancelHistoryPlayback();
     studio.stop();
     generationController?.abort();
@@ -1211,7 +1211,7 @@
     historyStatus();
   }
   async function playHistory(entry) {
-    referenceAudio?.pause();
+    referenceAudio?.pause(); referenceScoreAudio?.pause();
     cancelHistoryPlayback();
     const controller = new AbortController(), action = { id: entry.id, title: entry.title, controller };
     historyPlayback = action;
@@ -1335,7 +1335,7 @@
   // Referència fixa, fora de la llista editable, les purgues i la rotació.
   // El fitxer d'àudio es desa només al dispositiu (no es publica al repositori).
   let referenceCard = null, referenceAudio = null, referenceUrl = null;
-  let referenceScore = null;
+  let referenceScore = null, referenceScoreAudio = null;
   const referenceScoreKey = 'madness-it-must-be-love-score';
   function referenceStore(mode, value, key = 'madness-it-must-be-love') {
     return new Promise((resolve, reject) => {
@@ -1381,6 +1381,7 @@
       player.hidden = false; label.hidden = true; remove.hidden = false; status.textContent = 'Gravació desada en aquest dispositiu.';
     };
     player.addEventListener('play', () => {
+      referenceScoreAudio?.pause();
       if (station || current || historyPlayback) { leaveStation(); openHistory(true); }
       melodyAudio.pause(); studio.stop();
     });
@@ -1416,9 +1417,15 @@
     const scoreStatus = make('small', '', 'Recuperant la partitura…');
     const scoreDownload = make('button', 'radio-button', 'Descarrega la partitura'); scoreDownload.type = 'button'; scoreDownload.hidden = true;
     const scoreRemove = make('button', 'radio-button', 'Esborra la partitura'); scoreRemove.type = 'button'; scoreRemove.hidden = true;
+    const scorePlay = make('button', 'radio-button', '▶ Reprodueix la partitura'); scorePlay.type='button'; scorePlay.hidden=true;
+    const scorePlayer = make('audio', ''); scorePlayer.controls=true; scorePlayer.hidden=true; scorePlayer.style.width='100%';
+    referenceScoreAudio=scorePlayer;
+    let scoreUrl=null, renderToken=0;
+    const resetScoreAudio=()=>{renderToken++;scorePlayer.pause();scorePlayer.removeAttribute('src');scorePlayer.load();if(scoreUrl)URL.revokeObjectURL(scoreUrl);scoreUrl=null;scorePlayer.hidden=true;scorePlay.disabled=false;};
     const showScore = data => {
+      resetScoreAudio();
       referenceScore = data;
-      scoreDownload.hidden = scoreRemove.hidden = !data;
+      scoreDownload.hidden = scoreRemove.hidden = scorePlay.hidden = !data;
       scoreStatus.textContent = data ? data.tracks.length + ' pistes · ' + data.tracks.reduce((n,t)=>n+t.notes.length,0) + ' notes · disponible a les exportacions de valoracions.' : 'Importa el JSON de referència per comparar les melodies amb una IA.';
     };
     scoreInput.disabled = true;
@@ -1434,6 +1441,33 @@
       } catch(error) { scoreStatus.textContent='No s’ha pogut importar la partitura: '+reasonOf(error); }
       finally { scoreInput.disabled=scoreRemove.disabled=false; scoreInput.value=''; }
     });
+    scorePlayer.addEventListener('play',()=>{
+      referenceAudio?.pause();
+      if(station||current||historyPlayback){leaveStation();openHistory(true);}
+      melodyAudio.pause();studio.stop();
+    });
+    scorePlay.addEventListener('click',async()=>{
+      if(!referenceScore)return;
+      if(station||current||historyPlayback){leaveStation();openHistory(true);}
+      referenceAudio?.pause();melodyAudio.pause();studio.stop();
+      if(scoreUrl){await scorePlayer.play().catch(()=>{scoreStatus.textContent='Prem el triangle del reproductor per escoltar la partitura.';});return;}
+      const mine=++renderToken, data=referenceScore;
+      scorePlay.disabled=true;scoreStatus.textContent='Preparant els instruments…';
+      try{
+        const pcm=await sampleAudio.render({importedPerformance:data.performance},RATE,{onProgress:update=>{
+          if(mine!==renderToken)return;
+          const pct=Number.isFinite(update.value)?' '+Math.round(update.value*100)+' %':'';
+          scoreStatus.textContent=(update.stage==='loading'?'Carregant instruments…':'Generant la interpretació…')+pct;
+        }});
+        if(mine!==renderToken)return;
+        const blob=await wavBlob(pcm,0);
+        if(mine!==renderToken)return;
+        scoreUrl=URL.createObjectURL(blob);scorePlayer.src=scoreUrl;scorePlayer.hidden=false;
+        scoreStatus.textContent='Partitura renderitzada amb els instruments de l’SkaGenerator.';
+        if(historyOpen&&filter!=='melody'&&!station)await scorePlayer.play().catch(()=>{scoreStatus.textContent='Partitura preparada. Prem el triangle del reproductor.';});
+      }catch(error){if(mine===renderToken)scoreStatus.textContent='No s’ha pogut reproduir: '+reasonOf(error);}
+      finally{if(mine===renderToken)scorePlay.disabled=false;}
+    });
     scoreDownload.addEventListener('click',()=>{if(referenceScore)studio.download(new Blob([JSON.stringify(referenceScore)],{type:'application/json'}),'madness_referencia_skagenerator.json');});
     scoreRemove.addEventListener('click',async()=>{
       if(!window.confirm('Vols esborrar la partitura JSON? L’àudio i la referència fixa es conservaran.'))return;
@@ -1442,7 +1476,7 @@
       catch{scoreStatus.textContent='No s’ha pogut esborrar la partitura.';}
       finally{scoreRemove.disabled=scoreInput.disabled=false;}
     });
-    scoreActions.append(scoreLabel,scoreDownload,scoreRemove,scoreStatus);
+    scoreActions.append(scoreLabel,scorePlay,scoreDownload,scoreRemove,scoreStatus,scorePlayer);
     actions.append(label, remove, status); item.append(head, actions, player, scoreActions);
     referenceCard = item;
     referenceStore('readonly').then(blob => { if (blob instanceof Blob && blob.size) attach(blob); else { label.hidden = false; status.textContent = 'Importa una vegada la gravació de referència.'; } }).catch(() => { label.hidden = false; status.textContent = 'Importa l’àudio de referència en aquest navegador.'; });
@@ -1457,7 +1491,7 @@
     for (const row of $('radio-history').querySelectorAll('.history-tools, .history-manage, .history-hint, .history-actions:not(#melody-history-actions)')) row.hidden = showingTests;
     $('melody-history-actions').hidden = !showingTests;
     if (showingTests) {
-      referenceAudio?.pause();
+      referenceAudio?.pause(); referenceScoreAudio?.pause();
       $('history-list-tools').hidden = true;
       $('history-bulk').hidden = true;
       $('radio-history-summary').textContent = `${tests.length} ${tests.length === 1 ? 'prova' : 'proves'} · ${tests.filter(test => test.vote || test.comment).length} amb resposta`;
@@ -1584,7 +1618,7 @@
       $('radio-history').scrollTop = 0;
       if (sungCatalog === null) Promise.all([takesReady, loadSung()]).then(renderHistory);
     } else {
-      referenceAudio?.pause();
+      referenceAudio?.pause(); referenceScoreAudio?.pause();
       if (historyPlayback) { cancelHistoryPlayback(); if (!station && !current) audio.pause(); }
     }
   }
@@ -1616,7 +1650,7 @@
   function setView(view) {
     const radio = view !== 'studio';
     if (!radio) {
-      referenceAudio?.pause();
+      referenceAudio?.pause(); referenceScoreAudio?.pause();
       melodyAudio.pause();
       if (onTrack && !audio.paused) { userPaused = true; audio.pause(); }
     }

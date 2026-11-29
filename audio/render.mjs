@@ -276,10 +276,38 @@ export function limitPeaks(left, right, sampleRate, ceiling = .8) {
   return smooth;
 }
 
+// Partitura externa: només dades MIDI explícites, mai codi ni generació nova.
+export function referencePerformance(data) {
+  const fail=()=>{throw new Error('Partitura de referència no vàlida');};
+  const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+  const finite=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+  const names=new Set(['piano','synthLead','bass','drums','trumpet','trombone','sax','organ','guitar','guitar2','guitar3','vocal','synthPad','synthBass','electronicDrums']);
+  if(!data||!finite(data.seconds,.01,600)||!Array.isArray(data.channels)||!data.channels.length||data.channels.length>64||!Array.isArray(data.events)||data.events.length>200000)fail();
+  const ids=new Set();
+  const channels=data.channels.map(c=>{
+    if(!c||!integer(c.channel,0,63)||ids.has(c.channel)||!integer(c.bank,0,127)||!integer(c.program,0,127)||!integer(c.pan,0,127)||!integer(c.volume,0,127)||!names.has(c.instrument))fail();
+    ids.add(c.channel);
+    return {channel:c.channel,bank:c.bank,program:c.program,pan:c.pan,volume:c.volume,instrument:c.instrument,...(c.drums===true?{drums:true}:{}),...(finite(c.gainDb,-24,24)?{gainDb:c.gainDb}:{}),...(integer(c.reverb,0,127)?{reverb:c.reverb}:{})};
+  });
+  const events=data.events.map(e=>{
+    if(!e||!ids.has(e.channel)||!finite(e.time,0,data.seconds))fail();
+    const base={channel:e.channel,time:e.time,type:e.type};
+    if(e.type==='on'&&integer(e.note,0,127)&&integer(e.velocity,1,127))return {...base,note:e.note,velocity:e.velocity};
+    if(e.type==='off'&&integer(e.note,0,127))return {...base,note:e.note};
+    if(e.type==='cc'&&integer(e.controller,0,127)&&integer(e.value,0,127))return {...base,controller:e.controller,value:e.value};
+    if(e.type==='pitch'&&integer(e.value,0,16383))return {...base,value:e.value};
+    return fail();
+  }).sort((a,b)=>a.time-b.time);
+  const mix={};
+  for(const name of [...names,'master']){const m=data.mix?.[name];if(m&&['low','mid','high','volume'].every(k=>finite(m[k],-48,24)))mix[name]=Object.fromEntries(['low','mid','high','volume'].map(k=>[k,m[k]]));}
+  const baseVolume={};for(const name of ['bass','drums'])if(finite(data.baseVolume?.[name],-24,6))baseVolume[name]=data.baseVolume[name];
+  return {channels,events,seconds:data.seconds,mix,baseVolume,fx:{},colors:{}};
+}
+
 export async function renderSampledPart(bank, spec, sampleRate = 44100, options = {}) {
   if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) throw new Error('Freqüència de mostreig no vàlida');
   // (Amb el banc de guitarres, la guitarra de l'ska fa servir els acords gravats i l'orgue, el Hammond gravat.)
-  const score = performance.createPerformance(spec, { chords: !!options.guitars, organ: !!options.guitars });
+  const score = spec.importedPerformance ? referencePerformance(spec.importedPerformance) : performance.createPerformance(spec, { chords: !!options.guitars, organ: !!options.guitars });
   const synth = new SpessaSynthProcessor(sampleRate, { eventsEnabled: false });
   try {
     synth.soundBankManager.addSoundBank(bank, 'generaluser');

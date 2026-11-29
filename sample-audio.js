@@ -112,8 +112,8 @@
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           await load(options.onProgress);
-          if (needsExtra(spec)) await loadExtra(options.onProgress);
-          if (needsGuitars(spec)) await loadGuitars(options.onProgress);
+          if (spec.importedPerformance || needsExtra(spec)) await loadExtra(options.onProgress);
+          if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec)) await loadGuitars(options.onProgress);
           return await send('render', { spec, sampleRate }, options.onProgress);
         } catch (error) {
           destroy(error);
