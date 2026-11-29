@@ -20,7 +20,7 @@ test('La mescla de Piano Ska reforça el piano sense sobreescriure els controls 
  });
  const performance = createPerformance(spec);
  assert.deepEqual(Object.fromEntries(performance.channels.map(track => [track.instrument, track.gainDb])),
-  { piano: 9, synthLead: 1.1, bass: -2, drums: 7.4, sax: undefined, trumpet: undefined, trombone: undefined });
+  { piano: 9, synthLead: 1.1, bass: -2, drums: 7.4, sax: 3, trumpet: 4, trombone: 4 });
  assert.deepEqual(performance.mix.piano, pianoMix);
 });
 test('Experiment 22: llavor determinista i JSON',()=>{assert.deepEqual(builder.createAutoSong(engine,'pianoska',opts),song);assert.deepEqual(JSON.parse(JSON.stringify(song)),song);});
@@ -77,7 +77,8 @@ test('La trompeta i el trombó es reparteixen les respostes a la veu', () => {
  const notes = section.pianoSka.notes;
  for (const [instrument, start] of [['trumpet',14], ['trombone',30]]) {
   const reply = notes.filter(n => n[4] === instrument);
-  assert.equal(reply.length, 2);
+  assert.equal(reply.length, 8);
+  assert(reply.every(([t,,d], i) => t === start + i * .25 && t + d <= start + 2));
   assert.equal(reply[0][0], start);
   assert(!notes.some(([t,,d,,name]) => name === 'synthLead' && t < start+2 && t+d > start+1e-6));
  }

@@ -283,8 +283,19 @@ function arrangePianoSka(piece) {
      const isTrumpet = bar % 8 === 0;
      const brass = isTrumpet ? piece.trumpet : piece.trombone;
      const pitch = chordTone(last, original.at(-1).p + (isTrumpet ? 0 : -12));
-     add(brass, answer, pitch, isTrumpet ? .34 : .58, 89);
-     add(brass, answer + .75, chordTone(last, pitch - 4), isTrumpet ? .53 : 1.05, 84);
+     const lower = chordTone(last, pitch - 5);
+     const upper = chordTone(last, pitch + 5);
+     const step = piece.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+     const neighbor = (from, direction) => {
+      const next = from + direction;
+      return step.includes(pc(next - piece.tonic)) ? next : from + 2 * direction;
+     };
+     const pitches = isTrumpet
+      ? [pitch, neighbor(pitch, 1), upper, pitch, lower, neighbor(lower, 1), pitch, lower]
+      : [pitch, neighbor(pitch, -1), lower, neighbor(lower, -1), lower, neighbor(lower, 1), pitch, lower];
+     pitches.forEach((note, i) => {
+      add(brass, answer + i * .25, note, isTrumpet ? .19 : .24, i % 4 === 0 ? 93 : 86);
+     });
     }
    }
   }
