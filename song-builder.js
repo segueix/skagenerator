@@ -1620,7 +1620,7 @@
       riff = JSON.stringify(phrase.rhythm);
       if (phrase.motif) riffContour = phrase.steps.slice(1, 4).join(',');
     } catch { /* sense riff */ }
-    return { subgenre: st.subgenre, style: st.style, bandProfile: st.bandProfile, key: `${st.tonic}:${st.mode}`, bpm: st.bpm, drums: st.groove?.drums, bass: st.groove?.bass, guitar: st.groove?.guitar,
+    return { ...(Array.isArray(song?.pianoSkaAnalysis?.signatures)?{pianoSkaSignatures:song.pianoSkaAnalysis.signatures}:{}), subgenre: st.subgenre, style: st.style, bandProfile: st.bandProfile, key: `${st.tonic}:${st.mode}`, bpm: st.bpm, drums: st.groove?.drums, bass: st.groove?.bass, guitar: st.groove?.guitar,
       riff, riffContour, verse: song?.harmony?.verse, chorus: song?.harmony?.chorus, opening: song?.edges?.opening, closing: song?.edges?.closing,
       // (Els acords de l'estrofa i la tornada, en graus: amb la harmonia v3 n'hi ha prou amb la versió per saber-los.)
       ...(st.harmony === 3 ? progressionPrint(engine, song) : {}) };
@@ -1631,7 +1631,7 @@
       const sec = song.sections?.find(s => s.type === type && !s.form);
       if (!sec) continue;
       try {
-        const part = { type, bars: sec.bars, energy: sec.energy ?? 50, revision: song.harmony?.[type] || 1, variantIndex: ((song.harmony?.[type] || 1) - 1) % 5, instruments: [] };
+        const part = { type, bars: sec.bars, energy: sec.energy ?? 50, revision: song.harmony?.[type] || 1, variantIndex: ((song.harmony?.[type] || 1) - 1) % 5, instruments: [], ...(sec.pianoSka?{pianoSka:sec.pianoSka}:{}) };
         out[`${type}Chords`] = engine.composeSongPart(song.settings, part).chords.slice(0, 4).map(ch => ch.symbol).join(' ');
       } catch { /* cançó antiga o incompleta */ }
     }

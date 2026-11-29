@@ -15,6 +15,21 @@ function createPerformance(spec, options = {}) {
     || !Number.isFinite(spec.seconds) || spec.seconds <= 0 || spec.seconds > 400 || !Array.isArray(spec.chords)
     || !Array.isArray(spec.melody) || !Array.isArray(spec.instruments) || !spec.instruments.length
     || spec.instruments.some(i => !['guitar', 'bass', 'drums', 'trumpet', 'trombone', 'synthLead', 'synthPad', 'synthBass', 'electronicDrums', 'sax', 'organ', 'piano', 'guitar2', 'guitar3', 'vocal'].includes(i))) throw new Error('Partitura no vàlida');
+  // Experiment 22: renderitza les quatre pistes explícites, sense recompondre-les.
+  if (spec.pianoSkaQuartet) {
+    const patches=[{channel:17,bank:2,program:0,pan:55,volume:94,instrument:'piano'},{channel:5,bank:0,program:81,pan:64,volume:106,instrument:'synthLead'},{channel:2,bank:2,program:33,pan:64,volume:99,instrument:'bass'},{channel:9,bank:0,program:69,pan:64,volume:106,drums:true,gainDb:7.4,instrument:'drums'}];
+    const channels=patches.filter(c=>spec.instruments.includes(c.instrument)),events=[];
+    for(const c of channels){const active=new Map(),notes=spec.pianoSkaQuartet[c.instrument]||[];
+      for(const [at,pitch,duration,velocity] of [...notes].sort((a,b)=>a[0]-b[0]||b[3]-a[3])){
+        if(!Number.isFinite(at)||!Number.isInteger(pitch)||pitch<0||pitch>127||!Number.isFinite(duration)||duration<=0||!Number.isInteger(velocity)||velocity<1||velocity>127)throw Error('Nota Quartet Ska no vàlida');
+        const time=at*spec.beat,end=Math.min(spec.seconds-.001,(at+duration)*spec.beat);if(time<0||end<=time)continue;
+        const previous=active.get(pitch);if(previous&&previous.time>time){if(previous.start===time)continue;previous.time=Math.max(previous.start+.0001,time-.0001);}
+        events.push({type:'on',channel:c.channel,note:pitch,time,velocity});const off={type:'off',channel:c.channel,note:pitch,time:end,start:time};events.push(off);active.set(pitch,off);
+      }
+    }
+    events.sort((a,b)=>a.time-b.time||(a.type==='off'?0:1)-(b.type==='off'?0:1));
+    return {channels,events,seconds:spec.seconds,seed:spec.seed,type:spec.type,mix:spec.mix||{},baseVolume:spec.baseVolume||{},fx:{},colors:{}};
+  }
   // Partitura explícita de Piano Ska: notes compostes i motor rítmic natiu.
   if (Array.isArray(spec.pianoSkaNotes)) {
     const rhythm = spec.instruments.filter(n => n === 'bass' || n === 'drums');

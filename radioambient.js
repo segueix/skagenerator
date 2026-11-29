@@ -3372,6 +3372,12 @@
             const score = part.pianoSka, instruments = (part.instruments ?? settings.instruments ?? SUBGENRES.pianoska.base).filter(n => ['piano', 'bass', 'drums', 'synthLead'].includes(n));
             const delta = Number(part.transpose || 0), notes = score.notes.map(n => [n[0], Math.max(0, Math.min(127, n[1] + delta)), n[2], n[3], n[4]]);
             const chords = score.chords.map(c => ({ ...c, root: c.root + delta, pcs: c.pcs.map(p => (p + delta + 12) % 12), notes: c.notes.map(p => p + delta) }));
+            if (score.version === 2) {
+                const spec = composeSongPart({ ...settings, subgenre: 'nutty' }, { ...part, pianoSka: undefined, instruments, layers: {}, guitarTakes: [], lineModes: {} }, chords);
+                const tracks = Object.fromEntries(['piano','synthLead','bass','drums'].map(name => [name, instruments.includes(name) ? score.notes.filter(n => n[4]===name).map(n => [n[0], name==='drums'?n[1]:Math.max(0,Math.min(127,n[1]+delta)),n[2],n[3],n[4]]) : []]));
+                const line = list => list.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[2]]);
+                return { ...spec, chords, melody: line(tracks.synthLead), lines: {piano:line(tracks.piano),synthLead:line(tracks.synthLead)}, bassLine:tracks.bass.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[2],n[3]/113]),drumLine:tracks.drums.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[3]]),pianoSkaQuartet:tracks,guitarTakes:[] };
+            }
             const ensemble = settings.pianoSkaVersion === 2 || instruments.includes('synthLead'), leadSection = ensemble && score.label !== 'Introducció';
             const spec = composeSongPart({ ...settings, subgenre: 'nutty' }, { ...part, pianoSka: undefined, instruments, layers: {}, guitarTakes: [], lineModes: {}, ...(ensemble && score.label === 'Retorn i coda' ? { closing: 'fade' } : {}) }, chords);
             const melody = notes.filter(n => n[4] === 'melody').map(n => [Math.floor(n[0]/4), n[0]%4, n[1], n[2]]);
