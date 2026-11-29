@@ -337,36 +337,60 @@ function madnessFeel(piece) {
  }
 }
 
-// La melodia de veu de la partitura de referència: el canal marcat com a veu, després
-// el sintetitzador solista i, si no, el canal melòdic més agut i menys acordal.
-function referenceVoice(data) {
+// La melodia de veu de la partitura de referència: el canal triat o, automàticament, el canal
+// marcat com a veu, una pista anomenada veu/lead/melodia, el sintetitzador solista i, si no,
+// el canal melòdic més agut i menys acordal. Es copien el so (banc, programa, equalització,
+// controladors inicials i mescla) i les pistes que doblen la melodia a l'uníson o a l'octava.
+const NON_MELODIC = ['drums','electronicDrums','bass','synthBass'];
+function referenceChannels(data) {
  const channels = data?.performance?.channels, events = data?.performance?.events;
- if (!Array.isArray(channels) || !Array.isArray(events)) return null;
- const melodic = channels.filter(c => c && !c.drums && Number.isInteger(c.bank) && Number.isInteger(c.program) && !['drums','electronicDrums','bass','synthBass'].includes(c.instrument));
- const named = name => melodic.find(c => c.instrument === name);
- let voice = named('vocal');
- if (!voice) {
-  const track = (data.tracks || []).find(t => /vo[cz]|voice|veu|sing|cant|lead|melod/i.test(String(t?.name || t?.instrument || '')) && Number.isInteger(t.channel));
-  voice = track && melodic.find(c => c.channel === track.channel);
- }
- voice ||= named('synthLead');
- if (!voice) {
+ if (!Array.isArray(channels) || !Array.isArray(events)) return [];
+ return channels.filter(c => c && !c.drums && Number.isInteger(c.channel) && Number.isInteger(c.bank) && Number.isInteger(c.program) && !NON_MELODIC.includes(c.instrument)).map(c => {
+  const on = events.filter(e => e?.type === 'on' && e.channel === c.channel && Number.isFinite(e.time) && Number.isInteger(e.note));
+  const times = new Map(); for (const e of on) { const k = Math.round(e.time * 50); times.set(k, (times.get(k) || 0) + 1); }
+  const track = (data.tracks || []).find(t => t?.channel === c.channel);
+  return { channel: c.channel, bank: c.bank, program: c.program, instrument: c.instrument, name: typeof track?.name === 'string' ? track.name.slice(0, 60) : '', notes: on.length, pitch: on.length ? Math.round(mean(on.map(e => e.note))) : 0, mono: times.size ? [...times.values()].filter(v => v === 1).length / times.size : 0, on };
+ });
+}
+function referenceVoice(data, wanted) {
+ const list = referenceChannels(data), events = data?.performance?.events || [];
+ if (!list.length) return null;
+ let main = Number.isInteger(wanted) ? list.find(c => c.channel === wanted) : null;
+ main ||= list.find(c => c.instrument === 'vocal' && c.notes);
+ main ||= list.find(c => c.notes && /vo[cz]|voice|veu|sing|cant|lead|melod/i.test(c.name));
+ main ||= list.find(c => c.instrument === 'synthLead' && c.notes);
+ if (!main) {
   let best = null;
-  for (const c of melodic) {
-   const on = events.filter(e => e?.type === 'on' && e.channel === c.channel);
-   if (on.length < 8) continue;
-   const times = new Map(); for (const e of on) { const k = Math.round(e.time * 50); times.set(k, (times.get(k) || 0) + 1); }
-   const mono = [...times.values()].filter(v => v === 1).length / times.size, pitch = mean(on.map(e => e.note));
-   const q = mono * 2 + (pitch >= 58 && pitch <= 82 ? 1 : 0) + Math.min(1, on.length / 200) - (['piano','organ','guitar','guitar2','guitar3','synthPad'].includes(c.instrument) ? 1.2 : 0);
+  for (const c of list) {
+   if (c.notes < 8) continue;
+   const q = c.mono * 2 + (c.pitch >= 58 && c.pitch <= 82 ? 1 : 0) + Math.min(1, c.notes / 200) - (['piano','organ','guitar','guitar2','guitar3','synthPad'].includes(c.instrument) ? 1.2 : 0);
    if (!best || q > best.q) best = { c, q };
   }
-  voice = best?.c;
+  main = best?.c;
  }
- if (!voice) return null;
- const out = { bank: voice.bank, program: voice.program, instrument: voice.instrument };
- for (const k of ['volume','pan','reverb']) if (Number.isInteger(voice[k]) && voice[k] >= 0 && voice[k] <= 127) out[k] = voice[k];
- if (Number.isFinite(voice.gainDb)) out.gainDb = voice.gainDb;
- return out;
+ if (!main) return null;
+ const patchOf = c => {
+  const src = data.performance.channels.find(x => x.channel === c.channel), out = { bank: c.bank, program: c.program, instrument: c.instrument };
+  for (const k of ['volume','pan','reverb']) if (Number.isInteger(src[k]) && src[k] >= 0 && src[k] <= 127) out[k] = src[k];
+  if (Number.isFinite(src.gainDb)) out.gainDb = src.gainDb;
+  const m = data.mix?.[c.instrument]; if (m && Number.isFinite(m.volume)) out.mixVolume = clamp(m.volume, -24, 24);
+  // Controladors abans de la primera nota (volum, expressió, modulació, brillantor…).
+  const first = c.on.length ? Math.min(...c.on.map(e => e.time)) : 0, cc = {};
+  for (const e of events) if (e?.type === 'cc' && e.channel === c.channel && e.time <= first + .001 && [1,7,11,71,72,73,74,91,93].includes(e.controller) && Number.isInteger(e.value)) cc[e.controller] = clamp(e.value, 0, 127);
+  if (Object.keys(cc).length) out.cc = cc;
+  return out;
+ };
+ const voice = { channel: main.channel, ...patchOf(main), layers: [] };
+ // Pistes que doblen la melodia: la majoria de les notes coincideixen en el temps.
+ const onsets = new Map(main.on.map(e => [Math.round(e.time * 40), e.note]));
+ for (const c of list) {
+  if (c === main || c.notes < 8 || voice.layers.length >= 2) continue;
+  const diffs = c.on.map(e => { const m = onsets.get(Math.round(e.time * 40)); return m === undefined ? null : e.note - m; }).filter(d => d !== null && d % 12 === 0 && Math.abs(d) <= 24);
+  if (diffs.length < .6 * c.notes || diffs.length < .5 * main.notes) continue;
+  const count = new Map(); for (const d of diffs) count.set(d, (count.get(d) || 0) + 1);
+  voice.layers.push({ ...patchOf(c), channel: c.channel, transpose: [...count].sort((a, b) => b[1] - a[1])[0][0] });
+ }
+ return voice;
 }
 
 // Adapter: el projecte conserva les quatre pistes originals de l'experiment 22.
@@ -397,5 +421,5 @@ function createSong(engine,lineScore,options={}){
 }
 
 function validScore(score,bars){return !!score&&[1,2].includes(score.version)&&typeof score.label==='string'&&score.label.length<=80&&Array.isArray(score.chords)&&score.chords.length===bars&&score.chords.every(c=>c&&Number.isInteger(c.root)&&c.root>=0&&c.root<=127&&Array.isArray(c.pcs)&&c.pcs.length>=2&&c.pcs.length<=12&&c.pcs.every(x=>Number.isInteger(x)&&x>=0&&x<=11)&&Array.isArray(c.notes)&&c.notes.length>=2&&c.notes.length<=12&&c.notes.every(x=>Number.isInteger(x)&&x>=0&&x<=127)&&typeof c.symbol==='string'&&c.symbol.length<=30)&&Array.isArray(score.notes)&&score.notes.length<=bars*(score.version===2?128:64)&&score.notes.every(n=>Array.isArray(n)&&n.length===5&&Number.isFinite(n[0])&&n[0]>=0&&n[0]<bars*4&&Number.isInteger(n[1])&&n[1]>=0&&n[1]<=127&&Number.isFinite(n[2])&&n[2]>0&&n[0]+n[2]<=bars*4+1e-5&&Number.isInteger(n[3])&&n[3]>=1&&n[3]<=127&&(score.version===2?['piano','synthLead','bass','drums','sax']:['melody','rhythm','bassAccent','final']).includes(n[4]));}
-return {createSong,createLegacySong,composeQuartet,validScore,referenceVoice};
+return {createSong,createLegacySong,composeQuartet,validScore,referenceVoice,referenceChannels:data=>referenceChannels(data).map(({on,...c})=>c)};
 });

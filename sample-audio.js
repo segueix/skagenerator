@@ -125,7 +125,7 @@
         try {
           await load(options.onProgress);
           if (spec.importedPerformance || needsExtra(spec)) await loadExtra(options.onProgress);
-          if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec) || [6, 7].includes(spec.pianoSkaVoice?.bank)) await loadGuitars(options.onProgress);
+          if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec) || [spec.pianoSkaVoice, ...(spec.pianoSkaVoice?.layers || [])].some(v => [6, 7].includes(v?.bank))) await loadGuitars(options.onProgress);
           return await send('render', { spec, sampleRate }, options.onProgress);
         } catch (error) {
           destroy(error);

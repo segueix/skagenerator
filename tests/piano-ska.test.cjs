@@ -37,15 +37,25 @@ test('Experiment 25: trets del nutty sound (octaves, oom-pah, uníson de saxo i 
  assert(run.length>=6&&run.every((p,i)=>!i||p>=run[i-1]),'escalada ascendent abans de la tornada');
 });
 test('La veu de Piano Ska pot fer servir l\'instrument de la referència fixa',()=>{
- const reference={performance:{channels:[{channel:0,bank:2,program:0,instrument:'piano',pan:64,volume:100},{channel:3,bank:0,program:65,instrument:'vocal',pan:60,volume:110,gainDb:2}],events:[]},tracks:[]};
- const voice=piano.referenceVoice(reference);assert.deepEqual(voice,{bank:0,program:65,instrument:'vocal',volume:110,pan:60,gainDb:2});
- const named={performance:{channels:[{channel:1,bank:0,program:73,instrument:'trumpet'},{channel:2,bank:2,program:66,instrument:'sax'}],events:[]},tracks:[{name:'Lead vocal',channel:2,notes:[]}]};
+ const reference={performance:{channels:[{channel:0,bank:2,program:0,instrument:'piano',pan:64,volume:100},{channel:3,bank:0,program:65,instrument:'vocal',pan:60,volume:110,gainDb:2}],events:[{type:'on',channel:3,note:67,velocity:90,time:0}]},tracks:[]};
+ const voice=piano.referenceVoice(reference);assert.deepEqual(voice,{channel:3,bank:0,program:65,instrument:'vocal',volume:110,pan:60,gainDb:2,layers:[]});
+ const named={performance:{channels:[{channel:1,bank:0,program:73,instrument:'trumpet'},{channel:2,bank:2,program:66,instrument:'sax'}],events:[{type:'on',channel:1,note:70,velocity:90,time:0},{type:'on',channel:2,note:62,velocity:90,time:1}]},tracks:[{name:'Lead vocal',channel:2,notes:[]}]};
  assert.equal(piano.referenceVoice(named).program,66);
  const on=(c,n,t)=>({type:'on',channel:c,note:n,velocity:90,time:t});
  const guess={performance:{channels:[{channel:0,bank:2,program:0,instrument:'piano'},{channel:4,bank:0,program:56,instrument:'trumpet'}],events:[...Array.from({length:20},(_,i)=>[on(0,48,i),on(0,52,i),on(0,55,i)]).flat(),...Array.from({length:20},(_,i)=>on(4,67+i%5,i+.5))]}};
  assert.equal(piano.referenceVoice(guess).program,56);
  const sec=song.sections[2],spec=engine.composeSongPart(song.settings,{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:quartet,pianoSka:sec.pianoSka});
  const perf=createPerformance({...spec,pianoSkaVoice:voice}),lead=perf.channels.find(c=>c.instrument==='synthLead');
- assert.deepEqual([lead.bank,lead.program,lead.gainDb,lead.volume,lead.pan],[0,65,2,110,60]);
+ assert.deepEqual([lead.bank,lead.program,lead.gainDb,lead.volume,lead.pan,lead.tone],[0,65,6,110,60,'vocal']);
+ // Pistes que doblen la melodia, controladors inicials i canal triat a mà.
+ const notes=Array.from({length:12},(_,i)=>[on(3,67+i%3,i),on(6,55+i%3,i),on(7,40,i)]).flat();
+ const doubled={performance:{channels:[{channel:3,bank:0,program:65,instrument:'vocal',pan:64,volume:100},{channel:6,bank:2,program:66,instrument:'sax',pan:70,volume:90},{channel:7,bank:0,program:56,instrument:'trumpet',pan:64,volume:90}],events:[{type:'cc',channel:3,controller:11,value:120,time:0},...notes]}};
+ const v2=piano.referenceVoice(doubled);assert.deepEqual(v2.cc,{11:120});assert.equal(v2.layers.length,1);assert.equal(v2.layers[0].channel,6);assert.equal(v2.layers[0].transpose,-12);
+ assert.equal(piano.referenceVoice(doubled,7).program,56);assert.equal(piano.referenceChannels(doubled).length,3);
+ const p2=createPerformance({...spec,pianoSkaVoice:v2}),layer=p2.channels.find(c=>c.channel===18);assert.equal(layer.program,66);assert.equal(layer.instrument,'synthLead');
+ const leadOn=p2.events.filter(e=>e.type==='on'&&e.channel===5),layerOn=p2.events.filter(e=>e.type==='on'&&e.channel===18);
+ assert.equal(layerOn.length,leadOn.length);assert(layerOn.every((e,i)=>e.note===leadOn[i].note-12));
+ assert(p2.events.some(e=>e.type==='cc'&&e.channel===5&&e.controller===11&&e.value===120&&e.time===0));
+ assert(!createPerformance(engine.composeSongPart(song.settings,{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:['piano','bass','drums'],pianoSka:sec.pianoSka,pianoSkaVoice:v2})).events.some(e=>e.channel===18));
  assert.equal(createPerformance(spec).channels.find(c=>c.instrument==='synthLead').program,81);
 });
