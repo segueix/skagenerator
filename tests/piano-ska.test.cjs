@@ -87,3 +87,13 @@ test('La trompeta i el trombó es reparteixen les respostes a la veu', () => {
   assert(!notes.some(([t,,d,,name]) => name === 'synthLead' && t < start+2 && t+d > start+1e-6));
  }
 });
+
+test('Algunes peces tenen un passatge de 32 notes amb els dos metalls', () => {
+ const song = builder.createAutoSong(engine, 'pianoska', { ...opts, seed: 88372, form: ['I', 'A', 'X', 'B', 'O'] });
+ const notes = song.sections.find(s => s.type === 'solo').pianoSka.notes;
+ const trumpet = notes.filter(n => n[4] === 'trumpet');
+ const trombone = notes.filter(n => n[4] === 'trombone');
+ assert.equal(trumpet.length, 32);
+ assert.equal(trombone.length, 32);
+ assert(trumpet.every(([time, pitch], i) => time === trombone[i][0] && pitch > trombone[i][1]));
+});

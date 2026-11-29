@@ -394,6 +394,36 @@ function shareMelodyWithPiano(piece) {
  }
 }
 
+// Un passatge de quatre compassos, amb els dos metalls en harmonia.
+function addBrassDuet(piece) {
+ if (piece.seed % 3 !== 1) return;
+ const section = piece.sections.find(s => s.role === 'X') ?? piece.sections.find(s => s.role === 'C');
+ if (!section) return;
+ const start = section.start * 4;
+ const end = start + 16;
+ const outside = n => n.t >= end || n.t + n.d <= start;
+ piece.lead = piece.lead.filter(outside);
+ piece.sax = piece.sax.filter(outside);
+ piece.piano = piece.piano.filter(n => outside(n) || n.role === 'skank');
+ const contours = [[0, 2, 4, 5, 7, 5, 4, 2], [0, -2, -3, 0, 4, 2, 0, -2]];
+ let previous = 70;
+ for (let bar = 0; bar < 4; bar++) {
+  const chord = piece.chords[section.start + bar];
+  const high = range(65, 82).filter(p => chord.pcs.includes(pc(p)));
+  const low = range(48, 67).filter(p => chord.pcs.includes(pc(p)));
+  const anchor = nearest(high, previous);
+  const contour = contours[bar % contours.length];
+  for (const [i, offset] of contour.entries()) {
+   const t = start + bar * 4 + i * .5;
+   const p = nearest(high, anchor + offset);
+   const harmony = nearest(low.filter(n => n < p && pc(n) !== pc(p)), p - 8);
+   piece.trumpet.push({ t, p, d: .42, v: i % 4 === 0 ? 91 : 84 });
+   piece.trombone.push({ t, p: harmony, d: .47, v: i % 4 === 0 ? 87 : 81 });
+   previous = p;
+  }
+ }
+}
+
 // La melodia de veu de la partitura de referència: el canal triat o, automàticament, el
 // sintetitzador solista, el canal marcat com a veu, una pista anomenada veu/lead/melodia i, si no,
 // el canal melòdic més agut i menys acordal. Es copien el so (banc, programa, equalització,
@@ -475,6 +505,7 @@ function createSong(engine,lineScore,options={}){
   }
  }
  shareMelodyWithPiano(piece);
+ addBrassDuet(piece);
  const info={I:['intro','Introducció',64],A:['verse','Tema A',72],A2:['verse','Tema A variat',72],B:['chorus','Tornada',88],C:['bridge','Contrast',72],X:['solo','Pont instrumental',53],O:['outro','Final',72]};
  const round=x=>Math.round(x*1e6)/1e6;
  const sections=piece.sections.map((s,i)=>{const from=s.start*4,to=(s.start+s.bars)*4,[type,label,energy]=info[s.role],notes=[];
