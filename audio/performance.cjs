@@ -15,17 +15,29 @@ function createPerformance(spec, options = {}) {
     || !Number.isFinite(spec.seconds) || spec.seconds <= 0 || spec.seconds > 400 || !Array.isArray(spec.chords)
     || !Array.isArray(spec.melody) || !Array.isArray(spec.instruments) || !spec.instruments.length
     || spec.instruments.some(i => !['guitar', 'bass', 'drums', 'trumpet', 'trombone', 'synthLead', 'synthPad', 'synthBass', 'electronicDrums', 'sax', 'organ', 'piano', 'guitar2', 'guitar3', 'vocal'].includes(i))) throw new Error('Partitura no vàlida');
-  // Partitura explícita de Piano Ska: mateixa mostra de piano que el prototip, sense doblatges de l'arranjament de banda.
+  // Partitura explícita de Piano Ska: notes compostes i motor rítmic natiu.
   if (Array.isArray(spec.pianoSkaNotes)) {
-    const events = [], active = new Map(), channel = 17;
-    if (spec.instruments.includes('piano')) for (const [at, pitch, duration, velocity] of [...spec.pianoSkaNotes].sort((a,b)=>a[0]-b[0]||b[3]-a[3])) {
-      if (!Number.isFinite(at) || !Number.isInteger(pitch) || pitch < 0 || pitch > 127 || !Number.isFinite(duration) || duration <= 0 || !Number.isInteger(velocity) || velocity < 1 || velocity > 127) throw Error('Nota Piano Ska no vàlida');
-      const time = at * spec.beat, end = Math.min(spec.seconds-.001, (at+duration)*spec.beat); if(time<0||end<=time)continue;
-      const previous=active.get(pitch);if(previous&&previous.time>time){if(previous.start===time)continue;previous.time=Math.max(previous.start+.001,time-.001);}
-      events.push({type:'on',channel,note:pitch,time,velocity});const off={type:'off',channel,note:pitch,time:end,start:time};events.push(off);active.set(pitch,off);
+    const rhythm = spec.instruments.filter(n => n === 'bass' || n === 'drums');
+    const base = rhythm.length ? createPerformance({ ...spec, pianoSkaNotes: undefined, pianoSkaLeadNotes: undefined, instruments: rhythm, lines: {}, melody: [], guitarTakes: [] }, options) : null;
+    const channels = base ? base.channels.filter(c => rhythm.includes(c.instrument)) : [];
+    const selected = new Set(channels.map(c => c.channel));
+    const events = base ? base.events.filter(e => selected.has(e.channel)) : [];
+    function track(name, channel, bank, program, pan, volume, notes) {
+      if (!spec.instruments.includes(name)) return;
+      channels.push({channel,bank,program,pan,volume,instrument:name});
+      const active = new Map();
+      for (const [at, pitch, duration, velocity] of [...notes].sort((a,b)=>a[0]-b[0]||b[3]-a[3])) {
+        if (!Number.isFinite(at) || !Number.isInteger(pitch) || pitch < 0 || pitch > 127 || !Number.isFinite(duration) || duration <= 0 || !Number.isInteger(velocity) || velocity < 1 || velocity > 127) throw Error('Nota Piano Ska no vàlida');
+        const time = at * spec.beat, end = Math.min(spec.seconds-.001, (at+duration)*spec.beat); if(time<0||end<=time)continue;
+        const previous=active.get(pitch);if(previous&&previous.time>time){if(previous.start===time)continue;previous.time=Math.max(previous.start+.001,time-.001);}
+        events.push({type:'on',channel,note:pitch,time,velocity});const off={type:'off',channel,note:pitch,time:end,start:time};events.push(off);active.set(pitch,off);
+      }
     }
-    events.sort((a,b)=>a.time-b.time||(a.type===b.type?0:a.type==='off'?-1:1));
-    return {channels:[{channel,bank:2,program:0,pan:64,volume:94,instrument:'piano'}],events,seconds:spec.seconds,seed:spec.seed,type:spec.type,mix:spec.mix||{},baseVolume:spec.baseVolume||{},fx:{},colors:{}};
+    track('piano',17,2,0,64,94,spec.pianoSkaNotes);
+    track('synthLead',5,0,81,64,106,spec.pianoSkaLeadNotes || []);
+    const order = {off:0, pitch:1, cc:1, on:2};
+    events.sort((a,b)=>a.time-b.time||(order[a.type]??1)-(order[b.type]??1));
+    return {channels,events,seconds:spec.seconds,seed:spec.seed,type:spec.type,mix:spec.mix||{},baseVolume:spec.baseVolume||{},fx:{},colors:{}};
   }
   // [banc, programa]. Banc 2: instruments gravats nota a nota (VSCO 2 CE i
   // FreePats); banc 3: staccato de VSCO; banc 1: variacions GS; banc 0: GM.

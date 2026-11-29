@@ -3366,14 +3366,18 @@
         return notes;
     }
     // Subgènere instrumental experimental, amb la paleta harmònica nutty com a punt de partida.
-    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano'], timbres: {}, experimental: true, description: 'Piano sol: contratemps independents, motius complementaris, clímax i retorn al tema principal.' };
-    function composeSongPart(settings, part) {
+    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano', 'bass', 'drums', 'synthLead'], timbres: {}, experimental: true, description: 'Piano a contratemps, baix i bateria de ska i melodia amb sintetitzador Saw Lead.' };
+    function composeSongPart(settings, part, fixedChords) {
         if (settings.subgenre === 'pianoska' && part.pianoSka) {
-            const score = part.pianoSka, spec = composeSongPart({ ...settings, subgenre: 'nutty' }, { ...part, pianoSka: undefined, instruments: part.instruments?.includes('piano') ? ['piano'] : [], layers: {}, guitarTakes: [], lineModes: {} });
+            const score = part.pianoSka, instruments = (part.instruments ?? settings.instruments ?? SUBGENRES.pianoska.base).filter(n => ['piano', 'bass', 'drums', 'synthLead'].includes(n));
             const delta = Number(part.transpose || 0), notes = score.notes.map(n => [n[0], Math.max(0, Math.min(127, n[1] + delta)), n[2], n[3], n[4]]);
             const chords = score.chords.map(c => ({ ...c, root: c.root + delta, pcs: c.pcs.map(p => (p + delta + 12) % 12), notes: c.notes.map(p => p + delta) }));
+            const ensemble = settings.pianoSkaVersion === 2 || instruments.includes('synthLead'), leadSection = ensemble && score.label !== 'Introducció';
+            const spec = composeSongPart({ ...settings, subgenre: 'nutty' }, { ...part, pianoSka: undefined, instruments, layers: {}, guitarTakes: [], lineModes: {}, ...(ensemble && score.label === 'Retorn i coda' ? { closing: 'fade' } : {}) }, chords);
             const melody = notes.filter(n => n[4] === 'melody').map(n => [Math.floor(n[0]/4), n[0]%4, n[1], n[2]]);
-            return { ...spec, chords, melody, lines: { piano: melody }, pianoSkaNotes: spec.instruments.includes('piano') ? notes : [], drumLine: [], bassLine: [], guitarTakes: [] };
+            const pianoNotes = instruments.includes('piano') ? notes.filter(n => !leadSection || n[4] !== 'melody').filter(n => !instruments.includes('bass') || n[4] !== 'bassAccent') : [];
+            const leadNotes = instruments.includes('synthLead') && leadSection ? notes.filter(n => n[4] === 'melody') : [];
+            return { ...spec, chords, melody, lines: { piano: leadSection ? [] : melody, synthLead: leadSection ? melody : [] }, pianoSkaNotes: pianoNotes, pianoSkaLeadNotes: leadNotes, guitarTakes: [] };
         }
         if (!Object.hasOwn(SONG_PARTS, part.type)) throw new Error('Tipus de secció desconegut');
         const bars = Number(part.bars), bpm = Number(settings.bpm);
@@ -3528,6 +3532,7 @@
                 if (turn) chords[bars - 1] = chordFromSymbol(tonic, mode === 'major' ? (turn === 1 ? 'ii7|V7' : 'IV|V') : (turn === 1 ? 'iv|V7' : 'bVI|bVII'));
             }
         } else chords = degrees.map(d => buildChord(tonic, mode, d, { chordBase: 55 }, false));
+        if (fixedChords) chords = fixedChords;
         const ctx = { chords, scalePcs: SCALES[mode].map(n => (tonic + n) % 12), lo: 64, hi: part.type === 'chorus' ? 84 : 79, center: 72, maxJump: 3 };
         ctx.prev = nearestTone(72, chords[0].pcs, 64, 79);
         let rhythms = part.type === 'chorus' ? [RHYTHMS.r2, RHYTHMS.r5, RHYTHMS.r2, RHYTHMS.r7] : [RHYTHMS.r9, RHYTHMS.r3, RHYTHMS.r5, RHYTHMS.r7];
