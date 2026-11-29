@@ -302,7 +302,7 @@ function arrangePianoSka(piece) {
  }
 }
 
-// Experiment 25: trets del «nutty sound» (piano en octaves, notes cromàtiques d'aproximació,
+// Experiment 25: trets del «nutty sound» (notes cromàtiques d'aproximació,
 // piano «oom-pah» a la tornada, saxo a l'uníson al riff i al pont, i escalada de piano cap a la tornada).
 // Només es fan servir els motius i els acords propis de cada peça.
 function madnessFeel(piece) {
@@ -312,12 +312,11 @@ function madnessFeel(piece) {
  for (let k = 0; k < piece.sections.length; k++) {
   const s = piece.sections[k], start = s.start * 4, end = start + s.bars * 4, next = piece.sections[k + 1];
   const inside = n => n.t >= start - 1e-6 && n.t < end - 1e-6;
-  // Riff d'entrada: la mà dreta dobla el motiu a l'octava, el saxo hi fa l'uníson una octava més avall
+  // Riff d'entrada: el saxo dobla el motiu de la mà dreta una octava més avall
   // i cada repetició entra amb una nota cromàtica d'aproximació.
   if (s.role === 'I') {
    const motif = piece.piano.filter(n => inside(n) && !n.role && n.p >= 60);
    for (const n of motif) {
-    add(piece.piano, n.t, n.p - 12, n.d, n.v - 8, 'octave');
     if (!leadAt(n.t, n.t + n.d)) add(piece.sax, n.t, n.p >= 68 ? n.p - 12 : n.p, Math.min(n.d, .9), n.v - 10);
    }
    for (let bar = 1; bar < s.bars; bar++) {
@@ -355,6 +354,24 @@ function madnessFeel(piece) {
  }
 }
 
+// La mà esquerra respon en un registre propi, amb un ritme més ample.
+function addPianoCountermelody(piece, start, melody) {
+ const ordered = [...melody].sort((a, b) => a.t - b.t);
+ const chord = piece.chords[Math.floor(start / 4)];
+ const chordNotes = range(48, 59).filter(p => chord.pcs.includes(pc(p)));
+ let previous = 54;
+ for (const [index, offset] of [0, 1.75, 3].entries()) {
+  const time = start + offset;
+  const next = ordered.find(n => n.t >= time) ?? ordered.at(-1);
+  const current = ordered.findLast(n => n.t <= time) ?? ordered[0];
+  const direction = Math.sign(next.p - ordered[0].p) || (index % 2 ? 1 : -1);
+  const choices = chordNotes.filter(p => pc(p) !== pc(current.p) && (index === 0 || p !== previous));
+  const pitch = nearest(choices.length ? choices : chordNotes, previous - direction * 4);
+  piece.piano.push({ t: time, p: pitch, d: .6, v: index === 0 ? 79 : 74, role: 'countermelody' });
+  previous = pitch;
+ }
+}
+
 // Cada frase de quatre compassos cedeix el tercer compàs al piano.
 function shareMelodyWithPiano(piece) {
  for (const section of piece.sections.filter(section => ['A', 'A2', 'B', 'C'].includes(section.role))) {
@@ -363,9 +380,10 @@ function shareMelodyWithPiano(piece) {
    const end = start + 4;
    const answer = piece.lead.filter(note => note.t >= start && note.t < end);
    if (!answer.length) continue;
-   // Deixa la mà esquerra i espai per a la frase a la dreta.
-   piece.piano = piece.piano.filter(note => note.p < 60 || note.t >= end || note.t + note.d <= start);
-   for (const note of answer) {
+   piece.piano = piece.piano.filter(note => note.t >= end || note.t + note.d <= start);
+   const rightHand = answer.map(note => ({ ...note, p: note.p < 60 ? note.p + 12 : note.p }));
+   addPianoCountermelody(piece, start, rightHand);
+   for (const note of rightHand) {
     piece.piano.push({ ...note, d: Math.min(note.d, end - note.t), v: Math.max(note.v, 91), role: 'melodicAnswer' });
    }
    piece.lead = piece.lead.filter(note => note.t < start || note.t >= end);
@@ -449,6 +467,13 @@ function createSong(engine,lineScore,options={}){
  const piece=composeQuartet(engine,{seed,tonic:key[0],mode:key[1],bpm,form,...(Number.isInteger(options.comp)&&options.comp>=0&&options.comp<12?{comp:options.comp}:{}),...(Number.isInteger(options.bass)&&options.bass>=0&&options.bass<5?{bass:options.bass}:{})},history);
  arrangePianoSka(piece);
  madnessFeel(piece);
+ for (const section of piece.sections.filter(s => s.role === 'I')) {
+  const start = section.start * 4, end = start + section.bars * 4;
+  piece.piano = piece.piano.filter(n => n.t < start || n.t >= end || !n.role || n.role === 'grace');
+  for (let bar = start; bar < end; bar += 4) {
+   addPianoCountermelody(piece, bar, piece.piano.filter(n => !n.role && n.t >= bar && n.t < bar + 4));
+  }
+ }
  shareMelodyWithPiano(piece);
  const info={I:['intro','Introducció',64],A:['verse','Tema A',72],A2:['verse','Tema A variat',72],B:['chorus','Tornada',88],C:['bridge','Contrast',72],X:['solo','Pont instrumental',53],O:['outro','Final',72]};
  const round=x=>Math.round(x*1e6)/1e6;

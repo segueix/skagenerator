@@ -27,9 +27,12 @@ test('Experiment 22: llavor determinista i JSON',()=>{assert.deepEqual(builder.c
 test('Experiment 22: durada de quatre minuts en menor',()=>{const s=builder.createAutoSong(engine,'pianoska',{seed:991,key:[9,'minor'],minutes:4});assert.equal(s.settings.mode,'minor');assert(s.settings.bars*240/s.settings.bpm>=225);assert(s.sections.length<=32);checkSong(s);});
 test('Compatibilitat amb les partitures de piano sol',()=>{const s=piano.createLegacySong(engine,()=>0,{seed:18821,key:[7,'major'],bpm:148,minutes:1.4});const sec=s.sections[0];assert(piano.validScore(sec.pianoSka,sec.bars));const spec=engine.composeSongPart({...s.settings,pianoSkaVersion:1},{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:['piano'],pianoSka:sec.pianoSka});assert.deepEqual(createPerformance(spec).channels.map(c=>c.instrument),['piano']);});
 
-test('Experiment 25: trets del nutty sound (octaves, oom-pah, uníson de saxo i escalada)',()=>{
+test('Experiment 25: trets del nutty sound (dues melodies, oom-pah, uníson de saxo i escalada)',()=>{
  const intro=song.sections[0].pianoSka.notes,introPiano=intro.filter(n=>n[4]==='piano'&&n[1]>=60);
- assert(introPiano.some(a=>intro.some(b=>b[4]==='piano'&&b[0]===a[0]&&b[1]===a[1]-12)),'el riff d\'entrada va en octaves');
+ const firstRight = introPiano.find(n => n[0] === 0);
+ assert(firstRight);
+ assert(intro.some(n => n[4] === 'piano' && n[0] === 0 && n[1] < 60 && (firstRight[1]-n[1]) % 12 !== 0));
+ assert(intro.some(n => n[4] === 'piano' && n[0] === 1.75 && n[1] < 60));
  assert(intro.some(n=>n[4]==='sax'),'el saxo dobla el riff d\'entrada');
  const chorus=song.sections.find(s=>s.type==='chorus').pianoSka.notes;
  for(const t of [0,2])assert(chorus.some(n=>n[4]==='piano'&&n[0]===t&&n[1]<50),'oom-pah al temps '+(t+1));
@@ -67,6 +70,7 @@ test('El piano pren la melodia durant un compàs de cada frase cantada', () => {
   const notes = section.pianoSka.notes;
   for (let at = 8; at < section.bars * 4; at += 16) {
    assert(notes.some(([t,p,,,instrument]) => t >= at && t < at+4 && p >= 60 && instrument === 'piano'));
+   assert(notes.some(([t,p,,,instrument]) => t === at+1.75 && p < 60 && instrument === 'piano'));
    assert(!notes.some(([t,,d,,instrument]) => t < at+4 && t+d > at+1e-6 && instrument === 'synthLead'));
   }
  }
