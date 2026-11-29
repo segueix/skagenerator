@@ -1337,6 +1337,15 @@
   let referenceCard = null, referenceAudio = null, referenceUrl = null;
   let referenceScore = null, referenceScoreAudio = null;
   const referenceScoreKey = 'madness-it-must-be-love-score';
+  // El timbre de la melodia de la referència és la veu de Piano Ska (el llegeix sample-audio.js).
+  const PIANO_SKA_VOICE_KEY = 'skagenerator.pianoSkaVoice';
+  function syncPianoSkaVoice(data) {
+    const voice = data ? window.SkaPianoSka?.referenceVoice?.(data) : null;
+    try { if (voice) localStorage.setItem(PIANO_SKA_VOICE_KEY, JSON.stringify(voice)); else localStorage.removeItem(PIANO_SKA_VOICE_KEY); } catch {}
+    return voice;
+  }
+  // També sense obrir l'historial: la veu ha d'estar a punt per a la ràdio i el taller.
+  if (typeof indexedDB !== 'undefined') referenceStore('readonly', undefined, referenceScoreKey).then(data => { if (validReferenceScore(data)) syncPianoSkaVoice(data); }).catch(() => {});
   function referenceStore(mode, value, key = 'madness-it-must-be-love') {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open('radiospam.reference', 1);
@@ -1425,8 +1434,9 @@
     const showScore = data => {
       resetScoreAudio();
       referenceScore = data;
+      const voice = data ? syncPianoSkaVoice(data) : null;
       scoreDownload.hidden = scoreRemove.hidden = scorePlay.hidden = !data;
-      scoreStatus.textContent = data ? data.tracks.length + ' pistes · ' + data.tracks.reduce((n,t)=>n+t.notes.length,0) + ' notes · disponible a les exportacions de valoracions.' : 'Importa el JSON de referència per comparar les melodies amb una IA.';
+      scoreStatus.textContent = data ? data.tracks.length + ' pistes · ' + data.tracks.reduce((n,t)=>n+t.notes.length,0) + ' notes · disponible a les exportacions de valoracions.' + (voice ? ' La veu de Piano Ska fa servir el mateix instrument que la melodia (banc ' + voice.bank + ', programa ' + voice.program + ').' : '') : 'Importa el JSON de referència per comparar les melodies amb una IA.';
     };
     scoreInput.disabled = true;
     referenceStore('readonly', undefined, referenceScoreKey).then(data => showScore(validReferenceScore(data)?data:null)).catch(()=>showScore(null)).finally(()=>{scoreInput.disabled=false;});
@@ -1472,7 +1482,7 @@
     scoreRemove.addEventListener('click',async()=>{
       if(!window.confirm('Vols esborrar la partitura JSON? L’àudio i la referència fixa es conservaran.'))return;
       scoreRemove.disabled=scoreInput.disabled=true;
-      try{await referenceStore('readwrite',null,referenceScoreKey);showScore(null);}
+      try{await referenceStore('readwrite',null,referenceScoreKey);syncPianoSkaVoice(null);showScore(null);}
       catch{scoreStatus.textContent='No s’ha pogut esborrar la partitura.';}
       finally{scoreRemove.disabled=scoreInput.disabled=false;}
     });

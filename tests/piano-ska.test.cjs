@@ -11,7 +11,7 @@ function checkSong(s){assert.deepEqual(s.base.instruments,quartet);let cursor=0,
  const muted=createPerformance(engine.composeSongPart(s.settings,{...part,instruments:['bass','drums','piano']}));assert(!muted.events.some(e=>e.channel===5));
  const trans=engine.composeSongPart(s.settings,{...part,transpose:2});assert.deepEqual(trans.pianoSkaQuartet.drums,spec.pianoSkaQuartet.drums);
  }assert.equal(cursor,s.settings.bars);assert(Object.keys(counts).length===5);return counts;}
-test('Experiment 24: el saxo respon durant els silencis de la tornada',()=>{assert.equal(song.settings.bars,48);assert.equal(song.pianoSkaAnalysis.tested,167580);const counts=checkSong(song);assert.equal(counts[2],200);assert.equal(counts[9],593);assert.equal(counts[8],8);for (const sec of song.sections) {const notes=sec.pianoSka.notes;for(const [t,,d] of notes.filter(n=>n[4]==='sax'))assert(!notes.some(n=>n[4]==='synthLead' && n[0]<t+d && t<n[0]+n[2]));}});
+test('Experiment 24: el saxo respon durant els silencis de la tornada',()=>{assert.equal(song.settings.bars,48);assert.equal(song.pianoSkaAnalysis.tested,167580);const counts=checkSong(song);assert.equal(counts[2],200);assert.equal(counts[9],593);assert.equal(counts[8],24);for (const sec of song.sections) {const notes=sec.pianoSka.notes;for(const [t,,d] of notes.filter(n=>n[4]==='sax'))assert(!notes.some(n=>n[4]==='synthLead' && n[0]<t+d && t<n[0]+n[2]));}});
 test('La mescla de Piano Ska reforça el piano sense sobreescriure els controls de mescla', () => {
  const section = song.sections.find(part => part.type === 'chorus');
  const pianoMix = { low: -2, mid: 0, high: 0, volume: -5 };
@@ -26,3 +26,26 @@ test('La mescla de Piano Ska reforça el piano sense sobreescriure els controls 
 test('Experiment 22: llavor determinista i JSON',()=>{assert.deepEqual(builder.createAutoSong(engine,'pianoska',opts),song);assert.deepEqual(JSON.parse(JSON.stringify(song)),song);});
 test('Experiment 22: durada de quatre minuts en menor',()=>{const s=builder.createAutoSong(engine,'pianoska',{seed:991,key:[9,'minor'],minutes:4});assert.equal(s.settings.mode,'minor');assert(s.settings.bars*240/s.settings.bpm>=225);assert(s.sections.length<=32);checkSong(s);});
 test('Compatibilitat amb les partitures de piano sol',()=>{const s=piano.createLegacySong(engine,()=>0,{seed:18821,key:[7,'major'],bpm:148,minutes:1.4});const sec=s.sections[0];assert(piano.validScore(sec.pianoSka,sec.bars));const spec=engine.composeSongPart({...s.settings,pianoSkaVersion:1},{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:['piano'],pianoSka:sec.pianoSka});assert.deepEqual(createPerformance(spec).channels.map(c=>c.instrument),['piano']);});
+
+test('Experiment 25: trets del nutty sound (octaves, oom-pah, uníson de saxo i escalada)',()=>{
+ const intro=song.sections[0].pianoSka.notes,introPiano=intro.filter(n=>n[4]==='piano'&&n[1]>=60);
+ assert(introPiano.some(a=>intro.some(b=>b[4]==='piano'&&b[0]===a[0]&&b[1]===a[1]-12)),'el riff d\'entrada va en octaves');
+ assert(intro.some(n=>n[4]==='sax'),'el saxo dobla el riff d\'entrada');
+ const chorus=song.sections.find(s=>s.type==='chorus').pianoSka.notes;
+ for(const t of [0,2])assert(chorus.some(n=>n[4]==='piano'&&n[0]===t&&n[1]<50),'oom-pah al temps '+(t+1));
+ const before=song.sections[1],end=before.bars*4,top=new Map();for(const n of before.pianoSka.notes)if(n[4]==='piano'&&n[0]>=end-2&&n[2]<=.2)top.set(n[0],Math.max(top.get(n[0])??0,n[1]));const run=[...top].sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+ assert(run.length>=6&&run.every((p,i)=>!i||p>=run[i-1]),'escalada ascendent abans de la tornada');
+});
+test('La veu de Piano Ska pot fer servir l\'instrument de la referència fixa',()=>{
+ const reference={performance:{channels:[{channel:0,bank:2,program:0,instrument:'piano',pan:64,volume:100},{channel:3,bank:0,program:65,instrument:'vocal',pan:60,volume:110,gainDb:2}],events:[]},tracks:[]};
+ const voice=piano.referenceVoice(reference);assert.deepEqual(voice,{bank:0,program:65,instrument:'vocal',volume:110,pan:60,gainDb:2});
+ const named={performance:{channels:[{channel:1,bank:0,program:73,instrument:'trumpet'},{channel:2,bank:2,program:66,instrument:'sax'}],events:[]},tracks:[{name:'Lead vocal',channel:2,notes:[]}]};
+ assert.equal(piano.referenceVoice(named).program,66);
+ const on=(c,n,t)=>({type:'on',channel:c,note:n,velocity:90,time:t});
+ const guess={performance:{channels:[{channel:0,bank:2,program:0,instrument:'piano'},{channel:4,bank:0,program:56,instrument:'trumpet'}],events:[...Array.from({length:20},(_,i)=>[on(0,48,i),on(0,52,i),on(0,55,i)]).flat(),...Array.from({length:20},(_,i)=>on(4,67+i%5,i+.5))]}};
+ assert.equal(piano.referenceVoice(guess).program,56);
+ const sec=song.sections[2],spec=engine.composeSongPart(song.settings,{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:quartet,pianoSka:sec.pianoSka});
+ const perf=createPerformance({...spec,pianoSkaVoice:voice}),lead=perf.channels.find(c=>c.instrument==='synthLead');
+ assert.deepEqual([lead.bank,lead.program,lead.gainDb,lead.volume,lead.pan],[0,65,2,110,60]);
+ assert.equal(createPerformance(spec).channels.find(c=>c.instrument==='synthLead').program,81);
+});

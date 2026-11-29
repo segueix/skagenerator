@@ -105,15 +105,27 @@
     })().catch(error => { guitarsReady = null; throw error; });
     return guitarsReady;
   }
+  // Veu de Piano Ska: el timbre de la melodia de la referència fixa de l'historial (vegeu radio.js).
+  const VOICE_KEY = 'skagenerator.pianoSkaVoice';
+  function pianoSkaVoice() {
+    try {
+      const voice = JSON.parse(localStorage.getItem(VOICE_KEY));
+      return voice && Number.isInteger(voice.bank) && Number.isInteger(voice.program) ? voice : null;
+    } catch { return null; }
+  }
   window.SkaSampleAudio = {
     async render(spec, sampleRate = 44100, options = {}) {
+      if (spec?.pianoSkaQuartet && !spec.pianoSkaVoice && spec.instruments?.includes('synthLead')) {
+        const voice = pianoSkaVoice();
+        if (voice) spec = { ...spec, pianoSkaVoice: voice };
+      }
       // Una incidència temporal no ha de substituir els instruments enregistrats.
       // Reintentem amb un worker nou; si falla, la part continua pendent.
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           await load(options.onProgress);
           if (spec.importedPerformance || needsExtra(spec)) await loadExtra(options.onProgress);
-          if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec)) await loadGuitars(options.onProgress);
+          if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec) || [6, 7].includes(spec.pianoSkaVoice?.bank)) await loadGuitars(options.onProgress);
           return await send('render', { spec, sampleRate }, options.onProgress);
         } catch (error) {
           destroy(error);
