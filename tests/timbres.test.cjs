@@ -422,3 +422,17 @@ test('punk: riffs de la biblioteca, rítmiques apagades a l’estrofa, cops, sto
   }
   assert(shouts >= 8 && drops >= 3, `shout ${shouts}, baixades ${drops}`);
 });
+
+
+test('la melodia de veu admet el Saw Lead del banc GM sense canviar les notes', () => {
+  const cfg = { ...config, instruments: ['vocal'], humanize: 0 };
+  const section = { ...part, layers: { vocal: 2 } };
+  const a = createPerformance(engine.composeSongPart(cfg, section));
+  const b = createPerformance(engine.composeSongPart({ ...cfg, timbres: { vocal: 'sawLead' } }, section));
+  const voice = music => music.channels.find(p => p.channel === 16);
+  assert.deepEqual([voice(a).bank, voice(a).program], [2, 71]);
+  assert.deepEqual([voice(b).bank, voice(b).program, voice(b).instrument], [0, 81, 'vocal']);
+  const notes = music => music.events.filter(e => e.channel === 16 && e.type === 'on');
+  assert(notes(b).length > 0);
+  assert.deepEqual(notes(a), notes(b));
+});

@@ -46,7 +46,7 @@ function createPerformance(spec, options = {}) {
   // Les guitarres 2 i 3 tenen els mateixos sons que la primera.
   presets.guitar2 = presets.guitar; presets.guitar3 = presets.guitar;
   // Melodia de veu: clarinet gravat (VSCO) o sons GM semblants a la veu.
-  presets.vocal = { auto: null, oohs: [0, 53], flute: [0, 73], ocarina: [0, 79], clarinetGm: [0, 71] };
+  presets.vocal = { auto: null, oohs: [0, 53], flute: [0, 73], ocarina: [0, 79], clarinetGm: [0, 71], sawLead: [0, 81] };
   if (spec.timbres !== undefined && (!spec.timbres || typeof spec.timbres !== 'object' || Array.isArray(spec.timbres)
     || Object.entries(spec.timbres).some(([family, preset]) => !Object.hasOwn(presets, family) || !Object.hasOwn(presets[family], preset))))
     throw new Error('Timbres no vàlids');

@@ -67,7 +67,7 @@
     drums: [['auto', 'Segons l’estil'], ['real', 'Bateria Muldjord · gravada'], ['surdo3', 'Surdo 3'], ['batucada', 'Batucada'], ['rusty', 'Big Rusty · gravada, greu (bombo de 24")'], ['club', 'Kit de club de jazz · gravat (Virtuosity)'], ['lofi', 'Kit lo-fi, so de disc antic · gravat'], ['jazz', 'Kit de jazz GM'], ['room', 'Kit de sala GM'], ['standard', 'Bateria acústica GM'], ['brush', 'Escombretes GM'], ['rock', 'Bateria rock GM'], ['electronic', 'Kit electrònic GM']],
     trumpet: [['auto', 'Trompeta · gravada (VSCO)'], ['gm', 'Trompeta GM'], ['bright', 'Trompeta brillant GM'], ['muted', 'Trompeta amb sordina GM']],
     trombone: [['auto', 'Trombó · gravat (recomanat)'], ['vsco', 'Trombó · gravat (VSCO)'], ['sax', 'Saxo tenor · gravat'], ['gm', 'Trombó GM'], ['warm', 'Trombó càlid GM']],
-    vocal: [['auto', 'Clarinet · gravat (recomanat)'], ['oohs', 'Veu «uh» GM'], ['flute', 'Flauta GM'], ['ocarina', 'Ocarina GM'], ['clarinetGm', 'Clarinet GM']]
+    vocal: [['auto', 'Clarinet · gravat (recomanat)'], ['oohs', 'Veu «uh» GM'], ['flute', 'Flauta GM'], ['ocarina', 'Ocarina GM'], ['clarinetGm', 'Clarinet GM'], ['sawLead', 'Sintetitzador solista · Saw Lead']]
   };
   const defaultTimbres = () => ({ guitar: 'auto', bass: 'auto', drums: 'auto', trumpet: 'auto', trombone: 'auto', vocal: 'auto' });
   // Síl·labes d'un vers en català (aproximat): grups vocàlics, amb els diftongs
