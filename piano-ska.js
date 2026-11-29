@@ -234,24 +234,25 @@ function arrangePianoSka(piece) {
   return best;
  };
  piece.sax = [];
+ piece.trumpet = [];
+ piece.trombone = [];
  for (const section of piece.sections) {
   const start = section.start * 4;
   const inside = n => n.t >= start && n.t < start + section.bars * 4;
   const add = (track, t, p, d, v) => track.push({ t: start + t, p, d, v });
-  function playMotif(at, ending, condensed) {
+  function playMotif(at, ending) {
    const chord = piece.chords[section.start + Math.floor(at / 4)];
-   const count = condensed ? 3 : 4;
+   const count = 4;
    for (let i = 0; i < count; i++) {
     const pitch = motif[i].p + offset;
     const p = i === count - 1 ? chordTone(chord, pitch + ending) : pitch;
-    const scale = condensed ? 0.48 : 1;
-    const duration = i + 1 < count ? (times[i+1] - times[i]) * scale * 0.8 : (condensed ? 0.45 : 0.85);
-    add(piece.piano, at + times[i] * scale, p, duration, i === 0 ? 92 : 85);
+    const duration = i + 1 < count ? (times[i+1] - times[i]) * 0.8 : 0.85;
+    add(piece.piano, at + times[i], p, duration, i === 0 ? 92 : 85);
    }
   }
   if (section.role === 'I') {
    piece.piano = piece.piano.filter(n => !inside(n) || (n.role !== 'pianoTheme' && n.p < 60));
-   for (let bar = 0; bar < section.bars; bar++) playMotif(bar * 4, bar % 2 ? -3 : 0, false);
+   for (let bar = 0; bar < section.bars; bar++) playMotif(bar * 4, bar % 2 ? -3 : 0);
   }
   if (['A','A2','B'].includes(section.role)) {
    for (let bar = 0; bar < section.bars; bar += 4) {
@@ -277,7 +278,13 @@ function arrangePianoSka(piece) {
      add(piece.sax, answer + 0.75, chordTone(last, high - 5), 0.95, 79);
     } else {
      piece.piano = piece.piano.filter(n => n.t < gap || n.t >= phraseStart + 16 || n.p < 60);
-     playMotif(answer, 0, true);
+     // La veu deixa dues pulsacions als metalls després de la resposta del piano.
+     const last = piece.chords[section.start + bar + 3];
+     const isTrumpet = bar % 8 === 0;
+     const brass = isTrumpet ? piece.trumpet : piece.trombone;
+     const pitch = chordTone(last, original.at(-1).p + (isTrumpet ? 0 : -12));
+     add(brass, answer, pitch, isTrumpet ? .34 : .58, 89);
+     add(brass, answer + .75, chordTone(last, pitch - 4), isTrumpet ? .53 : 1.05, 84);
     }
    }
   }
@@ -435,14 +442,14 @@ function createSong(engine,lineScore,options={}){
  const info={I:['intro','Introducció',64],A:['verse','Tema A',72],A2:['verse','Tema A variat',72],B:['chorus','Tornada',88],C:['bridge','Contrast',72],X:['solo','Pont instrumental',53],O:['outro','Final',72]};
  const round=x=>Math.round(x*1e6)/1e6;
  const sections=piece.sections.map((s,i)=>{const from=s.start*4,to=(s.start+s.bars)*4,[type,label,energy]=info[s.role],notes=[];
- for(const [instrument,track] of [['piano',piece.piano],['synthLead',piece.lead],['bass',piece.bass],['drums',piece.drums],['sax',piece.sax]])for(const n of track){if(n.t<from||n.t>=to)continue;let d=round(Math.min(n.d,to-n.t));if(d>0)notes.push([round(n.t-from),n.p,d,n.v,instrument]);}
+ for(const [instrument,track] of [['piano',piece.piano],['synthLead',piece.lead],['bass',piece.bass],['drums',piece.drums],['sax',piece.sax],['trumpet',piece.trumpet],['trombone',piece.trombone]])for(const n of track){if(n.t<from||n.t>=to)continue;let d=round(Math.min(n.d,to-n.t));if(d>0)notes.push([round(n.t-from),n.p,d,n.v,instrument]);}
  notes.sort((a,b)=>a[0]-b[0]||b[3]-a[3]);
  return {id:'pq-'+seed+'-'+i,type,start:s.start,bars:s.bars,lyrics:'',energy,pianoSka:{version:2,label,chords:piece.chords.slice(s.start,s.start+s.bars).map(c=>cleanChord({...c,symbol:undefined})),notes}};
  });
  let names=['Saltirons','Passeig','Camins','Contratemps','Diumenge','Passos','Aires','Racons','Voltes','Espurnes'],ends=['de matinada','al carrer','de paper','de plaça','de nit','d’estiu','a la fresca','de colors','del barri','de diumenge'],title=pick(names)+' '+pick(ends),avoid=new Set((options.avoidTitles||[]).map(t=>String(t).toLowerCase()));for(let i=0;i<40&&avoid.has(title.toLowerCase());i++)title=pick(names)+' '+pick(ends);
- return {version:3,title,settings:{style:'ska',subgenre:'pianoska',bpm,tonic:key[0],mode:key[1],seed,bars:piece.bars,swing:0,harmony:3,riffSeed:seed,humanize:.35,groove:{drums:0,bass:0,guitar:0},pianoSkaVersion:3,mix:{piano:{low:-2,mid:0,high:0,volume:-1},synthLead:{low:0,mid:-1,high:-2,volume:-4},bass:{low:0,mid:0,high:0,volume:-1},drums:{low:0,mid:0,high:0,volume:-3}}},base:{instruments:['piano','bass','drums','synthLead','sax'],revision:1,generated:true},harmony:{},sections,clips:[],edges:{opening:'band',closing:'hit',middle:'none'},pianoSkaAnalysis:{experiment:26,tested:piece.tested,candidates:1140,form,comp:piece.comp,signatures:Object.values(piece.theme).map(z=>({rh:z.rh,sig:z.sig}))}};
+ return {version:3,title,settings:{style:'ska',subgenre:'pianoska',bpm,tonic:key[0],mode:key[1],seed,bars:piece.bars,swing:0,harmony:3,riffSeed:seed,humanize:.35,groove:{drums:0,bass:0,guitar:0},pianoSkaVersion:3,mix:{piano:{low:-2,mid:0,high:0,volume:-1},synthLead:{low:0,mid:-1,high:-2,volume:-4},bass:{low:0,mid:0,high:0,volume:-1},drums:{low:0,mid:0,high:0,volume:-3}}},base:{instruments:['piano','bass','drums','synthLead','sax','trumpet','trombone'],revision:1,generated:true},harmony:{},sections,clips:[],edges:{opening:'band',closing:'hit',middle:'none'},pianoSkaAnalysis:{experiment:26,tested:piece.tested,candidates:1140,form,comp:piece.comp,signatures:Object.values(piece.theme).map(z=>({rh:z.rh,sig:z.sig}))}};
 }
 
-function validScore(score,bars){return !!score&&[1,2].includes(score.version)&&typeof score.label==='string'&&score.label.length<=80&&Array.isArray(score.chords)&&score.chords.length===bars&&score.chords.every(c=>c&&Number.isInteger(c.root)&&c.root>=0&&c.root<=127&&Array.isArray(c.pcs)&&c.pcs.length>=2&&c.pcs.length<=12&&c.pcs.every(x=>Number.isInteger(x)&&x>=0&&x<=11)&&Array.isArray(c.notes)&&c.notes.length>=2&&c.notes.length<=12&&c.notes.every(x=>Number.isInteger(x)&&x>=0&&x<=127)&&typeof c.symbol==='string'&&c.symbol.length<=30)&&Array.isArray(score.notes)&&score.notes.length<=bars*(score.version===2?128:64)&&score.notes.every(n=>Array.isArray(n)&&n.length===5&&Number.isFinite(n[0])&&n[0]>=0&&n[0]<bars*4&&Number.isInteger(n[1])&&n[1]>=0&&n[1]<=127&&Number.isFinite(n[2])&&n[2]>0&&n[0]+n[2]<=bars*4+1e-5&&Number.isInteger(n[3])&&n[3]>=1&&n[3]<=127&&(score.version===2?['piano','synthLead','bass','drums','sax']:['melody','rhythm','bassAccent','final']).includes(n[4]));}
+function validScore(score,bars){return !!score&&[1,2].includes(score.version)&&typeof score.label==='string'&&score.label.length<=80&&Array.isArray(score.chords)&&score.chords.length===bars&&score.chords.every(c=>c&&Number.isInteger(c.root)&&c.root>=0&&c.root<=127&&Array.isArray(c.pcs)&&c.pcs.length>=2&&c.pcs.length<=12&&c.pcs.every(x=>Number.isInteger(x)&&x>=0&&x<=11)&&Array.isArray(c.notes)&&c.notes.length>=2&&c.notes.length<=12&&c.notes.every(x=>Number.isInteger(x)&&x>=0&&x<=127)&&typeof c.symbol==='string'&&c.symbol.length<=30)&&Array.isArray(score.notes)&&score.notes.length<=bars*(score.version===2?128:64)&&score.notes.every(n=>Array.isArray(n)&&n.length===5&&Number.isFinite(n[0])&&n[0]>=0&&n[0]<bars*4&&Number.isInteger(n[1])&&n[1]>=0&&n[1]<=127&&Number.isFinite(n[2])&&n[2]>0&&n[0]+n[2]<=bars*4+1e-5&&Number.isInteger(n[3])&&n[3]>=1&&n[3]<=127&&(score.version===2?['piano','synthLead','bass','drums','sax','trumpet','trombone']:['melody','rhythm','bassAccent','final']).includes(n[4]));}
 return {createSong,createLegacySong,composeQuartet,validScore,referenceVoice,referenceChannels:data=>referenceChannels(data).map(({on,...c})=>c)};
 });

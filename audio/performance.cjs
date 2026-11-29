@@ -23,6 +23,8 @@ function createPerformance(spec, options = {}) {
       { channel: 2, bank: 2, program: 33, pan: 64, volume: 99, gainDb: -2, instrument: 'bass' },
       { channel: 9, bank: 0, program: 69, pan: 64, volume: 106, drums: true, gainDb: 7.4, instrument: 'drums' },
       { channel: 8, bank: 2, program: 66, pan: 82, volume: 86, instrument: 'sax' },
+      { channel: 3, bank: 5, program: 56, pan: 76, volume: 92, instrument: 'trumpet' },
+      { channel: 4, bank: 5, program: 58, pan: 52, volume: 94, instrument: 'trombone' },
     ];
     // Veu: el mateix so que la melodia de la referència fixa, si n'hi ha cap de desada.
     // La mescla de partida de Piano Ska per a la melodia (-4 dB, menys mitjos i aguts) es neutralitza
