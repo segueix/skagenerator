@@ -337,8 +337,8 @@ function madnessFeel(piece) {
  }
 }
 
-// La melodia de veu de la partitura de referència: el canal triat o, automàticament, el canal
-// marcat com a veu, una pista anomenada veu/lead/melodia, el sintetitzador solista i, si no,
+// La melodia de veu de la partitura de referència: el canal triat o, automàticament, el
+// sintetitzador solista, el canal marcat com a veu, una pista anomenada veu/lead/melodia i, si no,
 // el canal melòdic més agut i menys acordal. Es copien el so (banc, programa, equalització,
 // controladors inicials i mescla) i les pistes que doblen la melodia a l'uníson o a l'octava.
 const NON_MELODIC = ['drums','electronicDrums','bass','synthBass'];
@@ -356,9 +356,10 @@ function referenceVoice(data, wanted) {
  const list = referenceChannels(data), events = data?.performance?.events || [];
  if (!list.length) return null;
  let main = Number.isInteger(wanted) ? list.find(c => c.channel === wanted) : null;
+ // (A «It Must Be Love», la melodia que se sent és el sintetitzador solista, no el canal «vocal».)
+ main ||= list.find(c => c.instrument === 'synthLead' && c.notes);
  main ||= list.find(c => c.instrument === 'vocal' && c.notes);
  main ||= list.find(c => c.notes && /vo[cz]|voice|veu|sing|cant|lead|melod/i.test(c.name));
- main ||= list.find(c => c.instrument === 'synthLead' && c.notes);
  if (!main) {
   let best = null;
   for (const c of list) {

@@ -46,7 +46,9 @@ test('La veu de Piano Ska pot fer servir l\'instrument de la referència fixa',(
  assert.equal(piano.referenceVoice(guess).program,56);
  const sec=song.sections[2],spec=engine.composeSongPart(song.settings,{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:quartet,pianoSka:sec.pianoSka});
  const perf=createPerformance({...spec,pianoSkaVoice:voice}),lead=perf.channels.find(c=>c.instrument==='synthLead');
- assert.deepEqual([lead.bank,lead.program,lead.gainDb,lead.volume,lead.pan,lead.tone],[0,65,6,110,60,'vocal']);
+ assert.deepEqual([lead.bank,lead.program,lead.gainDb,lead.volume,lead.pan,lead.tone],[0,65,2,110,60,'vocal']);
+ assert.deepEqual(perf.mix.synthLead,{low:0,mid:0,high:0,volume:0});assert.deepEqual(createPerformance(spec).mix.synthLead,song.settings.mix.synthLead);
+ const both={performance:{channels:[{channel:3,bank:0,program:73,instrument:'vocal'},{channel:5,bank:0,program:81,instrument:'synthLead'}],events:[on(3,72,0),on(5,67,1)]}};assert.equal(piano.referenceVoice(both).program,81);
  // Pistes que doblen la melodia, controladors inicials i canal triat a mà.
  const notes=Array.from({length:12},(_,i)=>[on(3,67+i%3,i),on(6,55+i%3,i),on(7,40,i)]).flat();
  const doubled={performance:{channels:[{channel:3,bank:0,program:65,instrument:'vocal',pan:64,volume:100},{channel:6,bank:2,program:66,instrument:'sax',pan:70,volume:90},{channel:7,bank:0,program:56,instrument:'trumpet',pan:64,volume:90}],events:[{type:'cc',channel:3,controller:11,value:120,time:0},...notes]}};
