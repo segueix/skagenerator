@@ -57,7 +57,7 @@
   }
   const FADES = [['', 'Sense fos'], ['in', 'Fos d’entrada (puja des del silenci)'], ['out', 'Fos de sortida (baixa fins al silenci)']];
   const DRUM_TUNES = [['2', 'Aguda (+2)'], ['0', 'Natural'], ['-2', 'Greu (−2)'], ['-4', 'Molt greu (−4)'], ['-6', 'Profunda (−6)']];
-  const BASE_CHOICES = ['drums', 'electronicDrums', 'bass', 'synthBass', 'guitar', 'organ', 'piano', 'synthPad', 'synthLead'];
+  const BASE_CHOICES = ['drums', 'electronicDrums', 'bass', 'synthBass', 'guitar', 'organ', 'piano', 'synthPad', 'synthLead', 'sax'];
   const baseDefaults = style => style === 'urban' ? ['electronicDrums', 'synthBass'] : ['drums', 'bass'];
   const timbreOptions = {
     // «gravat»: mostres nota a nota de VSCO 2 CE, FreePats o el kit Muldjord.
@@ -394,7 +394,7 @@
     }
     if (s.settings.subgenre === 'pianoska' && seg.section?.pianoSka && window.SkaPianoSka.validScore(seg.section.pianoSka, seg.bars)) {
       part.pianoSka = seg.section.pianoSka;
-      part.instruments = part.instruments.filter(n => ['piano', 'bass', 'drums', 'synthLead'].includes(n));
+      part.instruments = part.instruments.filter(n => ['piano', 'bass', 'drums', 'synthLead', 'sax'].includes(n));
     }
     return part;
   }
