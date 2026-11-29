@@ -1344,7 +1344,7 @@
         const db = req.result;
         try {
           const tx = db.transaction('audio', mode), store = tx.objectStore('audio');
-          const op = mode === 'readwrite' ? store.put(value, 'madness-it-must-be-love') : store.get('madness-it-must-be-love');
+          const op = mode === 'readwrite' ? (value === null ? store.delete('madness-it-must-be-love') : store.put(value, 'madness-it-must-be-love')) : store.get('madness-it-must-be-love');
           tx.oncomplete = () => { const result = op.result; db.close(); resolve(result); };
           tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || Error('No es pot desar la referència')); };
         } catch (error) { db.close(); reject(error); }
@@ -1354,7 +1354,7 @@
   function pinnedReference() {
     if (referenceCard) return referenceCard;
     const item = make('li', 'history-item ska'), head = make('div', 'history-row'), text = make('div', 'history-text');
-    text.append(make('strong', '', 'Madness — It Must Be Love'), make('small', '', '📌 Referència fixa · versió de prova amb l’SkaGenerator · no es pot esborrar'));
+    text.append(make('strong', '', 'Madness — It Must Be Love'), make('small', '', '📌 Referència fixa · es pot substituir l’àudio importat'));
     head.append(text);
     const actions = make('div', 'history-song-actions');
     const status = make('small', '', 'Recuperant la gravació desada…');
@@ -1362,27 +1362,44 @@
     const input = make('input', ''); input.type = 'file'; input.accept = 'audio/*,.mp3,.wav'; input.hidden = true; label.append(input); label.hidden = true;
     const player = make('audio', ''); player.controls = true; player.preload = 'metadata'; player.hidden = true; player.style.width = '100%';
     referenceAudio = player;
+    const remove = make('button', 'radio-button', 'Esborra l’àudio importat');
+    remove.type = 'button'; remove.hidden = true;
     const attach = blob => {
       if (referenceUrl) URL.revokeObjectURL(referenceUrl);
       referenceUrl = URL.createObjectURL(blob); player.src = referenceUrl;
-      player.hidden = false; label.hidden = true; status.textContent = 'Gravació desada en aquest dispositiu.';
+      player.hidden = false; label.hidden = true; remove.hidden = false; status.textContent = 'Gravació desada en aquest dispositiu.';
     };
     player.addEventListener('play', () => {
       if (station || current || historyPlayback) { leaveStation(); openHistory(true); }
       melodyAudio.pause(); studio.stop();
     });
     player.addEventListener('error', () => { status.textContent = 'No es pot reproduir aquest fitxer. Importa de nou l’MP3 de referència.'; label.hidden = false; });
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('Vols esborrar l’àudio importat? La referència fixa continuarà a l’historial.')) return;
+      remove.disabled = true; input.disabled = true;
+      try {
+        await referenceStore('readwrite', null);
+        player.pause(); player.removeAttribute('src'); player.load();
+        if (referenceUrl) URL.revokeObjectURL(referenceUrl);
+        referenceUrl = null;
+        player.hidden = true; remove.hidden = true; label.hidden = false;
+        status.textContent = 'Àudio esborrat. Ja pots importar una altra versió.';
+        input.value = '';
+      } catch {
+        status.textContent = 'No s’ha pogut esborrar l’àudio desat. Torna-ho a provar.';
+      } finally { remove.disabled = false; input.disabled = false; }
+    });
     input.addEventListener('change', async () => {
       const file = input.files?.[0]; if (!file) return;
       if (!file.size || file.size > 50 * 1024 * 1024 || !(file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|flac)$/i.test(file.name))) {
         status.textContent = 'Tria un fitxer d’àudio vàlid de fins a 50 MB.'; input.value = ''; return;
       }
-      input.disabled = true;
+      input.disabled = true; remove.disabled = true;
       try { await referenceStore('readwrite', file); attach(file); navigator.storage?.persist?.().catch(() => {}); }
       catch { attach(file); label.hidden = false; status.textContent = 'Àudio disponible durant aquesta sessió; el navegador no l’ha pogut desar.'; }
-      finally { input.disabled = false; input.value = ''; }
+      finally { input.disabled = false; remove.disabled = false; input.value = ''; }
     });
-    actions.append(label, status); item.append(head, actions, player);
+    actions.append(label, remove, status); item.append(head, actions, player);
     referenceCard = item;
     referenceStore('readonly').then(blob => { if (blob instanceof Blob && blob.size) attach(blob); else { label.hidden = false; status.textContent = 'Importa una vegada la gravació de referència.'; } }).catch(() => { label.hidden = false; status.textContent = 'Importa l’àudio de referència en aquest navegador.'; });
     return item;
