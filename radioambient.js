@@ -3366,17 +3366,25 @@
         return notes;
     }
     // Subgènere instrumental experimental, amb la paleta harmònica nutty com a punt de partida.
-    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano', 'bass', 'drums', 'synthLead'], timbres: {}, experimental: true, description: 'Piano a l’estil nutty (octaves, oom-pah i escalades), baix, bateria i saxo d’ska; la melodia fa servir l’instrument de la referència fixa de l’historial (Saw Lead si no n’hi ha).' };
+    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano', 'bass', 'drums'], timbres: {}, experimental: true, description: 'El piano porta la melodia, amb acompanyament de baix, bateria i acords de vent.' };
     function composeSongPart(settings, part, fixedChords) {
         if (settings.subgenre === 'pianoska' && part.pianoSka) {
-            const score = part.pianoSka, instruments = (part.instruments ?? settings.instruments ?? [...SUBGENRES.pianoska.base, ...['sax', 'trumpet', 'trombone'].filter(name => score.notes.some(n => n[4] === name))]).filter(n => ['piano', 'bass', 'drums', 'synthLead', 'sax', 'trumpet', 'trombone'].includes(n));
+            const score = part.pianoSka, instruments = (part.instruments ?? settings.instruments ?? [...SUBGENRES.pianoska.base, ...['sax', 'trumpet', 'trombone'].filter(name => score.notes.some(n => n[4] === name)), ...(score.notes.some(n => n[4] === 'synthLead') || settings.pianoSkaVersion === 2 ? ['synthLead'] : [])]).filter(n => ['piano', 'bass', 'drums', 'synthLead', 'sax', 'trumpet', 'trombone'].includes(n));
             const delta = Number(part.transpose || 0), notes = score.notes.map(n => [n[0], Math.max(0, Math.min(127, n[1] + delta)), n[2], n[3], n[4]]);
             const chords = score.chords.map(c => ({ ...c, root: c.root + delta, pcs: c.pcs.map(p => (p + delta + 12) % 12), notes: c.notes.map(p => p + delta) }));
             if (score.version === 2) {
                 const spec = composeSongPart({ ...settings, subgenre: 'nutty' }, { ...part, pianoSka: undefined, instruments, layers: {}, guitarTakes: [], lineModes: {} }, chords);
-                const tracks = Object.fromEntries(['piano','synthLead','bass','drums','sax','trumpet','trombone'].map(name => [name, instruments.includes(name) ? score.notes.filter(n => n[4]===name).map(n => [n[0], name==='drums'?n[1]:Math.max(0,Math.min(127,n[1]+delta)),n[2],n[3],n[4]]) : []]));
+                const tracks = Object.fromEntries(['piano', 'synthLead', 'bass', 'drums', 'sax', 'trumpet', 'trombone'].map(name => [name, []]));
+                const pianoLead = [];
+                for (const [at, pitch, duration, velocity, track] of score.notes) {
+                    const instrument = track === 'pianoLead' ? 'piano' : track;
+                    if (!instruments.includes(instrument) || !Object.hasOwn(tracks, instrument)) continue;
+                    const note = [at, instrument === 'drums' ? pitch : Math.max(0, Math.min(127, pitch + delta)), duration, velocity, instrument];
+                    tracks[instrument].push(note);
+                    if (track === 'pianoLead') pianoLead.push(note);
+                }
                 const line = list => list.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[2]]);
-                return { ...spec, chords, melody: line(tracks.synthLead), lines: {piano:line(tracks.piano),synthLead:line(tracks.synthLead),sax:line(tracks.sax),trumpet:line(tracks.trumpet),trombone:line(tracks.trombone)}, bassLine:tracks.bass.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[2],n[3]/113]),drumLine:tracks.drums.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[3]]),pianoSkaQuartet:tracks,guitarTakes:[] };
+                return { ...spec, chords, melody: line(pianoLead.length ? pianoLead : tracks.synthLead), lines: {piano:line(tracks.piano),synthLead:line(tracks.synthLead),sax:line(tracks.sax),trumpet:line(tracks.trumpet),trombone:line(tracks.trombone)}, bassLine:tracks.bass.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[2],n[3]/113]),drumLine:tracks.drums.map(n=>[Math.floor(n[0]/4),n[0]%4,n[1],n[3]]),pianoSkaQuartet:tracks,guitarTakes:[] };
             }
             const ensemble = settings.pianoSkaVersion === 2 || instruments.includes('synthLead'), leadSection = ensemble && score.label !== 'Introducció';
             const spec = composeSongPart({ ...settings, subgenre: 'nutty' }, { ...part, pianoSka: undefined, instruments, layers: {}, guitarTakes: [], lineModes: {}, ...(ensemble && score.label === 'Retorn i coda' ? { closing: 'fade' } : {}) }, chords);
@@ -3980,3 +3988,4 @@
         _scores: { theme: THEME, oriental: ORIENTAL, bossa: BOSSA, vals: VALS, capvespre: CAPVESPRE,
             havanera: HAVANERA, celta: CELTA, nocturn: NOCTURN, marimba: MARIMBA, lofi: LOFI } };
 });
+

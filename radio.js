@@ -740,7 +740,7 @@
             variants = song.pianoSkaAnalysis.motifs.map(motif => ({
               motif,
               notes: pianoSka.applyMelodyVariant(song, motif).sections.find(section => section.start === seg.start)
-                .pianoSka.notes.filter(n => n[4] === 'synthLead' && n[0] < bars * 4)
+                .pianoSka.notes.filter(n => n[4] === 'pianoLead' && n[0] < bars * 4)
                 .map(([t, p, d]) => [Math.floor(t / 4), t % 4, p, d]),
             }));
             const heardScores = new Set();
@@ -1368,7 +1368,7 @@
   let referenceCard = null, referenceAudio = null, referenceUrl = null;
   let referenceScore = null, referenceScoreAudio = null;
   const referenceScoreKey = 'madness-it-must-be-love-score';
-  // El timbre de la melodia de la referència és la veu de Piano Ska (el llegeix sample-audio.js).
+  // Timbre de la veu per a les partitures de Piano Ska desades amb sintetitzador.
   const PIANO_SKA_VOICE_KEY = 'skagenerator.pianoSkaVoice', PIANO_SKA_VOICE_CHANNEL_KEY = 'skagenerator.pianoSkaVoiceChannel';
   function chosenVoiceChannel() { try { const n = Number(localStorage.getItem(PIANO_SKA_VOICE_CHANNEL_KEY)); return localStorage.getItem(PIANO_SKA_VOICE_CHANNEL_KEY) !== null && Number.isInteger(n) ? n : undefined; } catch { return undefined; } }
   function syncPianoSkaVoice(data) {
@@ -1459,11 +1459,11 @@
     const scoreDownload = make('button', 'radio-button', 'Descarrega la partitura'); scoreDownload.type = 'button'; scoreDownload.hidden = true;
     const scoreRemove = make('button', 'radio-button', 'Esborra la partitura'); scoreRemove.type = 'button'; scoreRemove.hidden = true;
     const scorePlay = make('button', 'radio-button', '▶ Reprodueix la partitura'); scorePlay.type='button'; scorePlay.hidden=true;
-    // Quin canal de la referència fa de veu a Piano Ska (automàtic o triat a mà).
-    const voiceLabel = make('label', 'history-voice-pick', 'Veu de Piano Ska: ');
+    // Canal de la referència per a peces de Piano Ska desades amb veu.
+    const voiceLabel = make('label', 'history-voice-pick', 'Veu de peces anteriors: ');
     const voiceSelect = make('select', ''); voiceLabel.append(voiceSelect); voiceLabel.hidden = true;
     const voiceStatus = make('small', '', '');
-    const describeVoice = voice => !voice ? '' : 'La veu de Piano Ska fa servir el canal ' + voice.channel + ' de la referència (' + voice.instrument + ', banc ' + voice.bank + ', programa ' + voice.program + ')' + (voice.layers?.length ? ', doblat per ' + voice.layers.map(l => 'el canal ' + l.channel + ' (' + l.instrument + (l.transpose ? ', ' + (l.transpose > 0 ? '+' : '') + l.transpose / 12 + ' octava' : '') + ')').join(' i ') : '') + '.';
+    const describeVoice = voice => !voice ? '' : 'Les peces anteriors amb veu fan servir el canal ' + voice.channel + ' de la referència (' + voice.instrument + ', banc ' + voice.bank + ', programa ' + voice.program + ')' + (voice.layers?.length ? ', doblat per ' + voice.layers.map(l => 'el canal ' + l.channel + ' (' + l.instrument + (l.transpose ? ', ' + (l.transpose > 0 ? '+' : '') + l.transpose / 12 + ' octava' : '') + ')').join(' i ') : '') + '.';
     const fillVoice = data => {
       const list = data ? window.SkaPianoSka?.referenceChannels?.(data) || [] : [], picked = chosenVoiceChannel();
       voiceSelect.replaceChildren(make('option', '', 'Automàtic'));
@@ -1474,7 +1474,7 @@
     };
     voiceSelect.addEventListener('change', () => {
       try { if (voiceSelect.value === '') localStorage.removeItem(PIANO_SKA_VOICE_CHANNEL_KEY); else localStorage.setItem(PIANO_SKA_VOICE_CHANNEL_KEY, voiceSelect.value); } catch {}
-      voiceStatus.textContent = describeVoice(referenceScore ? syncPianoSkaVoice(referenceScore) : null) + ' S’aplica a les cançons que es generin a partir d’ara.';
+      voiceStatus.textContent = describeVoice(referenceScore ? syncPianoSkaVoice(referenceScore) : null);
     });
     const scorePlayer = make('audio', ''); scorePlayer.controls=true; scorePlayer.hidden=true; scorePlayer.style.width='100%';
     referenceScoreAudio=scorePlayer;
