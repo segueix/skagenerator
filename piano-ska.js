@@ -192,7 +192,7 @@ function melodyPreferences(tests) {
 }
 
 // Presentació, repetició curta i resposta amb cadència. Es deixa lloc per al saxo.
-function chorusPhrase(motif, chords, final) {
+function legacyChorusPhrase(motif, chords, final) {
  const first = motif[0].t, span = motif.at(-1).t - first;
  const notes = [];
  const shift = mean(motif.map(n => n.p)) < 58 ? 12 : 0;
@@ -215,6 +215,36 @@ function chorusPhrase(motif, chords, final) {
  return notes;
 }
 
+function chorusPhrase(motif, chords, final) {
+ const shift = mean(motif.map(n => n.p)) < 58 ? 12 : 0;
+ return [0, 8].flatMap(start => motif.map((note, i) => {
+  const t = start + note.t;
+  const last = i === motif.length - 1;
+  const tones = range(53, 84).filter(p => chords[Math.floor(t / 4)].pcs.includes(pc(p)));
+  const target = note.p + shift;
+  const end = last && start === 8;
+  const p = i === 0 || last ? nearest(tones, target + (end ? (final ? 3 : -2) : 0)) : target;
+  return { t, p, d: note.d, v: i === 0 || last ? 96 : note.v };
+ }));
+}
+
+function leftHandReply(phrase, chords) {
+ const notes = [];
+ let previous = 50;
+ for (const [i, note] of phrase.entries()) {
+  const gap = (phrase[i + 1]?.t ?? 16) - (note.t + note.d);
+  if (gap < .24) continue;
+  const t = note.t + note.d + .07;
+  const pcs = chords[Math.floor(t / 4)].pcs;
+  const tones = range(43, 58).filter(p => pcs.includes(pc(p)) && pc(p) !== pc(note.p));
+  const direction = Math.sign(note.p - (phrase[i - 1]?.p ?? note.p));
+  const p = nearest(tones, previous - direction * 3);
+  notes.push({ t, p, d: Math.min(.48, gap - .12), v: 77 });
+  previous = p;
+ }
+ return notes;
+}
+
 const roundScore = x => Math.round(x * 1e6) / 1e6;
 
 function applyMelodyVariant(song, motif) {
@@ -225,9 +255,16 @@ function applyMelodyVariant(song, motif) {
    if (section.type !== 'chorus' || section.pianoSka?.version !== 2 || section.bars % 4) return section;
    const score = section.pianoSka;
    const melodyTrack = song.settings.pianoSkaVersion >= 4 ? 'pianoLead' : 'synthLead';
-   const notes = score.notes.filter(n => n[4] !== melodyTrack);
+   const responsive = song.settings.pianoSkaVersion >= 5;
+   if (responsive && !motif.every(n => Number.isFinite(n.d) && n.d > 0 && n.t + n.d <= 8 && Number.isInteger(n.v) && n.v >= 1 && n.v <= 127)) return section;
+   const notes = score.notes.filter(n => n[4] !== melodyTrack && !(responsive && n[4] === 'piano' && n[1] < 60));
    for (let bar = 0; bar < section.bars; bar += 4) {
-    for (const n of chorusPhrase(motif, score.chords.slice(bar, bar + 4), bar > 0)) {
+    const chords = score.chords.slice(bar, bar + 4);
+    const phrase = (responsive ? chorusPhrase : legacyChorusPhrase)(motif, chords, bar > 0);
+    if (responsive) for (const n of leftHandReply(phrase, chords)) {
+     notes.push([roundScore(bar * 4 + n.t), n.p, roundScore(n.d), n.v, 'piano']);
+    }
+    for (const n of phrase) {
      notes.push([roundScore(bar * 4 + n.t), n.p, roundScore(n.d), n.v, melodyTrack]);
     }
    }
@@ -430,7 +467,7 @@ function arrangePianoSka(piece, useRecurringTheme) {
   }
   if (section.role === 'B') {
    piece.piano = piece.piano.filter(n => n.t < start || n.t >= start + 8 || n.role === 'final');
-   for (let bar = 0; bar < 2; bar++) playMotif(section.start + bar, bar === 1, true);
+
   }
   if (verse || section.role === 'B') {
    const sungBars = useRecurringTheme && verse ? 4 : section.bars;
@@ -444,17 +481,13 @@ function arrangePianoSka(piece, useRecurringTheme) {
      for (const n of chorusPhrase(piece.theme.A.motif, chords, bar > 0)) {
       add(piece.lead, at + n.t, n.p, n.d, n.v);
      }
+     continue;
     }
-    const phraseEnd = section.role === 'A3' ? 12 : section.role === 'B' ? 13 : 14;
+    const phraseEnd = section.role === 'A3' ? 12 : 14;
     const gap = phraseStart + phraseEnd;
     piece.lead = piece.lead.filter(n => n.t < gap || n.t >= phraseStart + 16);
     for (const n of piece.lead) if (n.t < gap && n.t + n.d > gap) n.d = gap - n.t;
-    if (section.role === 'B') {
-     const last = piece.chords[section.start + bar + 3];
-     const high = chordTone(last, original.at(-1).p);
-     add(piece.sax, answer, high, 0.55, 85);
-     add(piece.sax, answer + 0.75, chordTone(last, high - 5), 0.95, 79);
-    } else if (section.role !== 'A3') {
+    if (section.role !== 'A3') {
      piece.piano = piece.piano.filter(n => n.t < gap || n.t >= phraseStart + 16 || n.p < 60);
      // La veu deixa dues pulsacions als metalls després de la resposta del piano.
      const last = piece.chords[section.start + bar + 3];
@@ -706,7 +739,7 @@ function createSong(engine,lineScore,options={}){
  return {id:'pq-'+seed+'-'+i,type,start:s.start,bars:s.bars,lyrics:'',energy,pianoSka:{version:2,label,chords:piece.chords.slice(s.start,s.start+s.bars).map(c=>cleanChord({...c,symbol:undefined})),notes}};
  });
  let names=['Saltirons','Passeig','Camins','Contratemps','Diumenge','Passos','Aires','Racons','Voltes','Espurnes'],ends=['de matinada','al carrer','de paper','de plaça','de nit','d’estiu','a la fresca','de colors','del barri','de diumenge'],title=pick(names)+' '+pick(ends),avoid=new Set((options.avoidTitles||[]).map(t=>String(t).toLowerCase()));for(let i=0;i<40&&avoid.has(title.toLowerCase());i++)title=pick(names)+' '+pick(ends);
- return {version:3,title,settings:{style:'ska',subgenre:'pianoska',bpm,tonic:key[0],mode:key[1],seed,bars:piece.bars,swing:0,harmony:3,riffSeed:seed,humanize:.35,groove:{drums:0,bass:0,guitar:0},pianoSkaVersion:4,mix:{piano:{low:-2,mid:0,high:0,volume:-1},bass:{low:0,mid:0,high:0,volume:-1},drums:{low:0,mid:0,high:0,volume:-3}}},base:{instruments:['piano','bass','drums','sax','trumpet','trombone'],revision:1,generated:true},harmony:{},sections,clips:[],edges:{opening:'band',closing:'hit',middle:'none'},pianoSkaAnalysis:{experiment:29,motifs:piece.motifs,tested:piece.tested,candidates:1140,form,comp:piece.comp,signatures:Object.values(piece.theme).map(z=>({rh:z.rh,sig:z.sig}))}};
+ return applyMelodyVariant({version:3,title,settings:{style:'ska',subgenre:'pianoska',bpm,tonic:key[0],mode:key[1],seed,bars:piece.bars,swing:0,harmony:3,riffSeed:seed,humanize:.35,groove:{drums:0,bass:0,guitar:0},pianoSkaVersion:5,mix:{piano:{low:-2,mid:0,high:0,volume:-1},bass:{low:0,mid:0,high:0,volume:-1},drums:{low:0,mid:0,high:0,volume:-3}}},base:{instruments:['piano','bass','drums','sax','trumpet','trombone'],revision:1,generated:true},harmony:{},sections,clips:[],edges:{opening:'band',closing:'hit',middle:'none'},pianoSkaAnalysis:{experiment:30,motifs:piece.motifs,tested:piece.tested,candidates:1140,form,comp:piece.comp,signatures:Object.values(piece.theme).map(z=>({rh:z.rh,sig:z.sig}))}}, piece.theme.A.motif);
 }
 
 function validScore(score,bars){return !!score&&[1,2].includes(score.version)&&typeof score.label==='string'&&score.label.length<=80&&Array.isArray(score.chords)&&score.chords.length===bars&&score.chords.every(c=>c&&Number.isInteger(c.root)&&c.root>=0&&c.root<=127&&Array.isArray(c.pcs)&&c.pcs.length>=2&&c.pcs.length<=12&&c.pcs.every(x=>Number.isInteger(x)&&x>=0&&x<=11)&&Array.isArray(c.notes)&&c.notes.length>=2&&c.notes.length<=12&&c.notes.every(x=>Number.isInteger(x)&&x>=0&&x<=127)&&typeof c.symbol==='string'&&c.symbol.length<=30)&&Array.isArray(score.notes)&&score.notes.length<=bars*(score.version===2?128:64)&&score.notes.every(n=>Array.isArray(n)&&n.length===5&&Number.isFinite(n[0])&&n[0]>=0&&n[0]<bars*4&&Number.isInteger(n[1])&&n[1]>=0&&n[1]<=127&&Number.isFinite(n[2])&&n[2]>0&&n[0]+n[2]<=bars*4+1e-5&&Number.isInteger(n[3])&&n[3]>=1&&n[3]<=127&&(score.version===2?['piano','pianoLead','synthLead','bass','drums','sax','trumpet','trombone']:['melody','rhythm','bassAccent','final']).includes(n[4]));}

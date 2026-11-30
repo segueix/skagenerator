@@ -37,7 +37,7 @@ test('Experiment 22: llavor determinista i JSON',()=>{assert.deepEqual(builder.c
 test('Experiment 22: durada de quatre minuts en menor',()=>{const s=builder.createAutoSong(engine,'pianoska',{seed:991,key:[9,'minor'],minutes:4});assert.equal(s.settings.mode,'minor');assert(s.settings.bars*240/s.settings.bpm>=225);assert(s.sections.length<=32);checkSong(s);});
 test('Compatibilitat amb les partitures de piano sol',()=>{const s=piano.createLegacySong(engine,()=>0,{seed:18821,key:[7,'major'],bpm:148,minutes:1.4});const sec=s.sections[0];assert(piano.validScore(sec.pianoSka,sec.bars));const spec=engine.composeSongPart({...s.settings,pianoSkaVersion:1},{type:sec.type,bars:sec.bars,energy:sec.energy,revision:1,instruments:['piano'],pianoSka:sec.pianoSka});assert.deepEqual(createPerformance(spec).channels.map(c=>c.instrument),['piano']);});
 
-test('El motiu de dues mans torna a la tornada i manté el ritme', () => {
+test('La mà esquerra respon a la melodia de la tornada', () => {
  const intro = song.sections[0].pianoSka.notes;
  const chorus = song.sections.find(s => s.type === 'chorus').pianoSka.notes;
  const rhythm = (notes, from, high) => [...new Set(notes.filter(([t,p,,,name]) =>
@@ -48,9 +48,10 @@ test('El motiu de dues mans torna a la tornada i manté el ritme', () => {
  assert.equal(left.length, 8);
  assert.equal(right.length, 8);
  assert.notDeepEqual(left, right);
- assert.deepEqual(rhythm(chorus, 0, false), left);
- assert.deepEqual(rhythm(chorus, 0, true), right);
- assert(chorus.some(([t,p,,,name]) => name === 'piano' && t === 8 && p < 50));
+ const replies = chorus.filter(n => n[4] === 'piano' && n[1] < 60);
+ const lead = chorus.filter(n => n[4] === 'pianoLead');
+ assert(replies.length > 0);
+ assert(replies.every(([t]) => lead.some(([at, , duration]) => Math.abs(t - at - duration - .07) < 1e-5)));
 });
 test('La veu de Piano Ska pot fer servir l\'instrument de la referència fixa',()=>{
  const reference={performance:{channels:[{channel:0,bank:2,program:0,instrument:'piano',pan:64,volume:100},{channel:3,bank:0,program:65,instrument:'vocal',pan:60,volume:110,gainDb:2}],events:[{type:'on',channel:3,note:67,velocity:90,time:0}]},tracks:[]};
@@ -120,10 +121,11 @@ test('Piano Ska obre amb el motiu de piano, tres frases emparentades i una torna
   assert(notesOf(section, 'pianoLead').every(([t, , d]) => t + d <= 14));
  }
  const hook = notesOf(chorus, 'pianoLead');
- const motifRhythm = start => hook.filter(n => n[0] >= start && n[0] < start + 4)
+ const motifRhythm = start => hook.filter(n => n[0] >= start && n[0] < start + 8)
   .map(n => +(n[0] - start).toFixed(5));
  assert(motifRhythm(0).length >= 4);
- assert.deepEqual(motifRhythm(0), motifRhythm(4));
+ assert.deepEqual(motifRhythm(0), motifRhythm(8));
+ assert.deepEqual(motifRhythm(0), generated.pianoSkaAnalysis.motifs[0].map(n => n.t));
  checkSong(generated);
 });
 
@@ -156,10 +158,12 @@ test('Les proves Piano Ska comparteixen l’acompanyament i les respostes modifi
  const variants = motifs.map((motif, i) => ({ motif, label: 'ABC'[i] }));
  const chorus = s => s.sections.find(section => section.type === 'chorus').pianoSka.notes;
  const lead = s => chorus(s).filter(n => n[4] === 'pianoLead');
- const band = s => chorus(s).filter(n => n[4] !== 'pianoLead');
+ const band = s => chorus(s).filter(n => n[4] !== 'pianoLead' && !(n[4] === 'piano' && n[1] < 60));
  const versions = motifs.map(motif => piano.applyMelodyVariant(base, motif));
  assert.equal(new Set(versions.map(s => JSON.stringify(lead(s)))).size, 3);
  assert.deepEqual(lead(base), lead(versions[0]));
+ const leftHand = song => chorus(song).filter(n => n[4] === 'piano' && n[1] < 60);
+ assert.equal(new Set(versions.map(s => JSON.stringify(leftHand(s)))).size, 3);
  for (const version of versions) {
   assert.deepEqual(band(version), band(base));
   assert(version.sections.every(s => piano.validScore(s.pianoSka, s.bars)));
