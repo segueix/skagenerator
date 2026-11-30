@@ -138,6 +138,12 @@ function createLegacySong(engine,lineScore,options={}){
 }
 // Experiment 22: melody-first, joint harmonic search, four independent instrumental roles.
 // All times in quarter-note beats. No borrowed melody or MIDI.
+const isVerse = role => ['A', 'A2', 'A3'].includes(role);
+const quartetSectionBars = (role, useRecurringTheme) => {
+ if (role === 'I') return useRecurringTheme ? 6 : 4;
+ return ['A3', 'X', 'O'].includes(role) ? 4 : 8;
+};
+
 const composeQuartet = (() => {
 const pc=x=>(x%12+12)%12, clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function rng(s){return()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296;};}
@@ -187,10 +193,33 @@ function composeQuartet(engine,options={},history=[]){
  const A=choose('A'),B=choose('B',A),C=choose('C',B);const theme={A,B,C};
  const form=options.form||pick(forms),sections=[],chords=[],lead=[],piano=[],bass=[],drums=[];let cursor=0;
  function section(role,material,bars=4){let start=cursor,cs=Array.from({length:bars},(_,i)=>material.cs[i%material.cs.length]);if(role==='O')cs[bars-1]=diat[0];chords.push(...cs);sections.push({role,start,bars});
-  if(!['I','X','O'].includes(role)){for(let repeat=0;repeat<bars/4;repeat++)for(let n of material.line){let p=n.p,t=n.t+repeat*16;if(t>=bars*4)continue;let d=n.d,v=n.v+(role==='B'?8:0);if((role==='A2'||repeat===1)&&n.t>=8&&n.t<13){let c=cs[Math.floor(t/4)];p=near(p+(Math.floor(n.t)%2===0?2:-2),tones.filter(x=>c.pcs.includes(pc(x))));}lead.push({t:start*4+t,p,d,v,role:'lead'});}}
+  if (!['I', 'X', 'O'].includes(role)) {
+   const repeats = options.useRecurringTheme && isVerse(role) ? 1 : bars / 4;
+   const variesOpening = options.useRecurringTheme && ['A2', 'A3'].includes(role);
+   for (let repeat = 0; repeat < repeats; repeat++) {
+    for (const [index, note] of material.line.entries()) {
+     const t = note.t + repeat * 16;
+     let { p, d } = note;
+     if (t >= bars * 4) continue;
+     if (variesOpening && index === material.firstCount - 1) {
+      const chord = cs[Math.floor(t / 4)];
+      const direction = role === 'A2' ? 1 : -1;
+      const choices = tones.filter(pitch => chord.pcs.includes(pc(pitch)) && (pitch - p) * direction > 0);
+      if (choices.length) p = near(p + 4 * direction, choices);
+      if (role === 'A3') d = Math.min(d, .7);
+     }
+     if ((role === 'A2' || role === 'A3' || repeat === 1) && note.t >= 8 && note.t < 13) {
+      const chord = cs[Math.floor(t / 4)];
+      const shift = role === 'A3' ? -4 : Math.floor(note.t) % 2 === 0 ? 2 : -2;
+      p = near(p + shift, tones.filter(pitch => chord.pcs.includes(pc(pitch))));
+     }
+     lead.push({ t: start * 4 + t, p, d, v: note.v + (role === 'B' ? 8 : 0), role: 'lead' });
+    }
+   }
+  }
   cursor+=bars;
  }
- for(let role of form){let material=role==='B'?B:role==='C'?C:A;section(role,material,['I','O','X'].includes(role)?4:8);}
+ for(let role of form){let material=role==='B'?B:role==='C'?C:A;section(role,material,quartetSectionBars(role,options.useRecurringTheme));}
  const chAt=t=>chords[Math.min(chords.length-1,Math.floor(t/4))],isLead=t=>lead.some(n=>n.t<=t+.03&&n.t+n.d>t-.03);
  let lastVoicing=[52,57,62],lastBass=40;const primary=options.comp??Math.floor(r()*compCells.length),secondary=(primary+3+Math.floor(r()*7))%compCells.length,third=(secondary+5)%compCells.length;
  const add=(arr,t,p,d,v,role)=>arr.push({t,p,d:Math.max(.04,d),v:clamp(Math.round(v),1,127),role});
@@ -219,7 +248,7 @@ return composeQuartet;
 
 
 // Construeix les frases sobre els acords i la melodia propis de cada peça.
-function arrangePianoSka(piece) {
+function arrangePianoSka(piece, useRecurringTheme) {
  const motif = piece.theme.A.line.slice(0, 4);
  const times = motif.map(note => (note.t - motif[0].t) * 2 / (motif[3].t - motif[0].t));
  const offset = motif[0].p < 65 ? 12 : 0;
@@ -254,8 +283,18 @@ function arrangePianoSka(piece) {
    piece.piano = piece.piano.filter(n => !inside(n) || (n.role !== 'pianoTheme' && n.p < 60));
    for (let bar = 0; bar < section.bars; bar++) playMotif(bar * 4, bar % 2 ? -3 : 0);
   }
-  if (['A','A2','B'].includes(section.role)) {
-   for (let bar = 0; bar < section.bars; bar += 4) {
+  const verse = isVerse(section.role);
+  if (verse && useRecurringTheme) {
+   // Recupera el motiu de la introducció durant el respir instrumental.
+   for (let bar = 4; bar < section.bars; bar++) {
+    const from = start + bar * 4;
+    piece.piano = piece.piano.filter(n => n.t < from || n.t >= from + 4 || n.p < 60);
+    playMotif(bar * 4, bar % 2 ? -3 : 0);
+   }
+  }
+  if (verse || section.role === 'B') {
+   const sungBars = useRecurringTheme && verse ? 4 : section.bars;
+   for (let bar = 0; bar < sungBars; bar += 4) {
     const at = bar * 4, answer = at + 14;
     const phraseStart = start + at;
     const original = piece.lead.filter(n => n.t >= phraseStart && n.t < phraseStart + 16);
@@ -264,11 +303,17 @@ function arrangePianoSka(piece) {
      piece.lead = piece.lead.filter(n => n.t < phraseStart || n.t >= phraseStart + 4);
      const pitch = chordTone(chord, original[0].p);
      const jump = chordTone(chord, pitch > 76 ? pitch - 5 : pitch + 5);
-     add(piece.lead, at, pitch, 0.38, 96);
-     add(piece.lead, at + 0.75, pitch, 0.38, 88);
-     add(piece.lead, at + 1.5, jump, 2.4, 94);
+     if (useRecurringTheme) {
+      for (let i = 0; i < 4; i++) add(piece.lead, at + i * .75, pitch, i === 3 ? .5 : .35, i % 2 ? 88 : 96);
+      add(piece.lead, at + 3.25, jump, .65, 94);
+     } else {
+      add(piece.lead, at, pitch, 0.38, 96);
+      add(piece.lead, at + 0.75, pitch, 0.38, 88);
+      add(piece.lead, at + 1.5, jump, 2.4, 94);
+     }
     }
-    const gap = start + answer;
+    const phraseEnd = section.role === 'A3' ? 12 : useRecurringTheme && section.role === 'B' ? 11 : 14;
+    const gap = phraseStart + phraseEnd;
     piece.lead = piece.lead.filter(n => n.t < gap || n.t >= phraseStart + 16);
     for (const n of piece.lead) if (n.t < gap && n.t + n.d > gap) n.d = gap - n.t;
     if (section.role === 'B') {
@@ -276,11 +321,11 @@ function arrangePianoSka(piece) {
      const high = chordTone(last, original.at(-1).p);
      add(piece.sax, answer, high, 0.55, 85);
      add(piece.sax, answer + 0.75, chordTone(last, high - 5), 0.95, 79);
-    } else {
+    } else if (section.role !== 'A3') {
      piece.piano = piece.piano.filter(n => n.t < gap || n.t >= phraseStart + 16 || n.p < 60);
      // La veu deixa dues pulsacions als metalls després de la resposta del piano.
      const last = piece.chords[section.start + bar + 3];
-     const isTrumpet = bar % 8 === 0;
+     const isTrumpet = (bar % 8 === 0) !== (useRecurringTheme && section.role === 'A2');
      const brass = isTrumpet ? piece.trumpet : piece.trombone;
      const pitch = chordTone(last, original.at(-1).p + (isTrumpet ? 0 : -12));
      const lower = chordTone(last, pitch - 5);
@@ -374,7 +419,7 @@ function addPianoCountermelody(piece, start, melody) {
 
 // Cada frase de quatre compassos cedeix el tercer compàs al piano.
 function shareMelodyWithPiano(piece) {
- for (const section of piece.sections.filter(section => ['A', 'A2', 'B', 'C'].includes(section.role))) {
+ for (const section of piece.sections.filter(section => isVerse(section.role) || ['B', 'C'].includes(section.role))) {
   for (let bar = 0; bar < section.bars; bar += 4) {
    const start = (section.start + bar + 2) * 4;
    const end = start + 4;
@@ -486,16 +531,17 @@ function createSong(engine,lineScore,options={}){
  const sg=engine.SUBGENRES.pianoska,seed=seedOf(options.seed),r=rng(seed),pick=a=>a[Math.floor(r()*a.length)];
  const key=sg.keys.find(k=>Array.isArray(options.key)&&k[0]===options.key[0]&&k[1]===options.key[1])||pick(sg.keys);
  const bpm=clamp(Number.isInteger(options.bpm)?options.bpm:Math.round(sg.bpm[0]+r()*(sg.bpm[1]-sg.bpm[0])),sg.bpm[0],sg.bpm[1]);
- const forms=[['I','A','B','A','C','B','O'],['I','A','A2','B','X','A','B','O'],['I','A','B','X','C','A','B','O'],['I','B','A','C','A','B','O'],['I','A','C','B','A2','B','O']];
- const length=f=>f.reduce((n,k)=>n+(['I','X','O'].includes(k)?4:8),0);
+ const endings = [['X', 'B', 'O'], ['C', 'A', 'B', 'O'], ['X', 'A2', 'B', 'O']];
  const explicit=Array.isArray(options.form)&&options.form.length>=3&&options.form.length<=32&&options.form[0]==='I'&&options.form.at(-1)==='O'&&options.form.every(k=>['I','A','A2','B','C','X','O'].includes(k));
- const form=explicit?[...options.form]:[...pick(forms)];
+ const useRecurringTheme = !explicit;
+ const form = explicit ? [...options.form] : ['I', 'A', 'A2', 'A3', 'B', ...pick(endings)];
+ const length = roles => roles.reduce((bars, role) => bars + quartetSectionBars(role, useRecurringTheme), 0);
  const target=Math.round(clamp(Number(options.minutes)||3,1.4,4)*bpm/4);
  const expansions=[['X','A2','B'],['C','A2','B'],['A2','X','B']];
  if(!explicit){let i=0,extra=pick(expansions);while(length(form)+4<target&&form.length<32){let role=extra[i++%extra.length];if(length(form)+8>target)role='X';const at=Math.max(1,form.length-2);if(role===form[at-1])role=role==='X'?'A2':'X';form.splice(at,0,role);}}
  const history=(options.recent||[]).slice(0,12).flatMap(h=>Array.isArray(h?.pianoSkaSignatures)?h.pianoSkaSignatures:[]).filter(h=>h&&typeof h.rh==='string'&&typeof h.sig==='string');
- const piece=composeQuartet(engine,{seed,tonic:key[0],mode:key[1],bpm,form,...(Number.isInteger(options.comp)&&options.comp>=0&&options.comp<12?{comp:options.comp}:{}),...(Number.isInteger(options.bass)&&options.bass>=0&&options.bass<5?{bass:options.bass}:{})},history);
- arrangePianoSka(piece);
+ const piece=composeQuartet(engine,{seed,tonic:key[0],mode:key[1],bpm,form,useRecurringTheme,...(Number.isInteger(options.comp)&&options.comp>=0&&options.comp<12?{comp:options.comp}:{}),...(Number.isInteger(options.bass)&&options.bass>=0&&options.bass<5?{bass:options.bass}:{})},history);
+ arrangePianoSka(piece, useRecurringTheme);
  madnessFeel(piece);
  for (const section of piece.sections.filter(s => s.role === 'I')) {
   const start = section.start * 4, end = start + section.bars * 4;
@@ -506,7 +552,7 @@ function createSong(engine,lineScore,options={}){
  }
  shareMelodyWithPiano(piece);
  addBrassDuet(piece);
- const info={I:['intro','Introducció',64],A:['verse','Tema A',72],A2:['verse','Tema A variat',72],B:['chorus','Tornada',88],C:['bridge','Contrast',72],X:['solo','Pont instrumental',53],O:['outro','Final',72]};
+ const info={I:['intro','Introducció',64],A:['verse','Tema A',72],A2:['verse','Tema A variat',72],A3:['verse','Tema A amb final curt',72],B:['chorus','Tornada',88],C:['bridge','Contrast',72],X:['solo','Pont instrumental',53],O:['outro','Final',72]};
  const round=x=>Math.round(x*1e6)/1e6;
  const sections=piece.sections.map((s,i)=>{const from=s.start*4,to=(s.start+s.bars)*4,[type,label,energy]=info[s.role],notes=[];
  for(const [instrument,track] of [['piano',piece.piano],['synthLead',piece.lead],['bass',piece.bass],['drums',piece.drums],['sax',piece.sax],['trumpet',piece.trumpet],['trombone',piece.trombone]])for(const n of track){if(n.t<from||n.t>=to)continue;let d=round(Math.min(n.d,to-n.t));if(d>0)notes.push([round(n.t-from),n.p,d,n.v,instrument]);}

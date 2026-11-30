@@ -76,6 +76,33 @@ test('El piano pren la melodia durant un compàs de cada frase cantada', () => {
  }
 });
 
+test('Piano Ska obre amb el motiu de piano, tres frases emparentades i una tornada nova', () => {
+ const generated = builder.createAutoSong(engine, 'pianoska', { ...opts, bpm: 145, form: undefined });
+ const [intro, first, second, third, chorus] = generated.sections;
+ assert.deepEqual(generated.pianoSkaAnalysis.form.slice(0, 5), ['I', 'A', 'A2', 'A3', 'B']);
+ assert.deepEqual([intro, first, second, third, chorus].map(s => s.start), [0, 6, 14, 22, 26]);
+ const notesOf = (section, instrument) => section.pianoSka.notes.filter(n => n[4] === instrument);
+ const riffAt = (section, start) => notesOf(section, 'piano')
+  .filter(([t, p]) => t >= start && t < start + 2 && p >= 60)
+  .map(([t, p]) => [+(t - start).toFixed(5), p]);
+ const riff = riffAt(intro, 0);
+ assert(riff.length >= 3);
+ assert.deepEqual(riffAt(first, 16), riff);
+ assert.deepEqual(riffAt(second, 16), riff);
+ const openings = [first, second, third].map(section => notesOf(section, 'synthLead').filter(n => n[0] < 8));
+ assert.deepEqual(openings[1].slice(0, -1), openings[0].slice(0, -1));
+ assert.deepEqual(openings[2].slice(0, -1), openings[0].slice(0, -1));
+ assert.equal(new Set(openings.map(notes => notes.at(-1)[1])).size, 3);
+ for (const section of [first, second, third]) {
+  assert(notesOf(section, 'synthLead').every(([t, , d]) => t + d <= 14));
+  assert(notesOf(section, 'piano').some(([t, p]) => t >= 8 && t < 12 && p >= 60));
+ }
+ const hook = notesOf(chorus, 'synthLead').slice(0, 5);
+ assert.equal(new Set(hook.slice(0, 4).map(n => n[1])).size, 1);
+ assert.notEqual(hook[4][1], hook[0][1]);
+ checkSong(generated);
+});
+
 test('La trompeta i el trombó es reparteixen les respostes a la veu', () => {
  const section = song.sections.find(s => s.type === 'verse');
  const notes = section.pianoSka.notes;
