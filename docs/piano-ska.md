@@ -8,10 +8,13 @@ La mescla de l’experiment 23 reforça el piano vertical enregistrat amb +9 dB,
 
 La vorera de l'ombra: seed 88371, Sol major, 140 BPM, comp 0, bass 0, forma I A B A C B O. El timbre del carrer: 55321, Do major, 152 BPM, comp 3, bass 1, I A A2 B X A B O. Diumenge de vent: 65481, Fa major, 132 BPM, comp 5, bass 2, I A B X C A B O. Un taxi a mitjanit: 97831, La menor, 144 BPM, comp 4, bass 3, I B A C A B O. El ball dels balcons: 21983, Si bemoll major, 148 BPM, comp 11, bass 4, I A C B A2 B O. Acumular history amb Object.values(piece.theme).map(z=>({rh:z.rh,sig:z.sig})) després de cada peça.
 
-## Experiment 25: més a prop del «nutty sound»
+## Motiu de piano i entrades del grup
 
-Sense copiar cap nota de Madness, l'arranjament imita trets d'estil del grup: el riff d'entrada del piano va en octaves amb notes cromàtiques d'aproximació i el saxo el dobla a l'uníson; a la tornada la mà esquerra del piano fa l'«oom-pah» (fonamental i quinta en octaves als temps 1 i 3) sota l'skank; al pont instrumental el saxo toca el tema A amb el piano; i abans de cada tornada el piano hi entra amb una escalada en semicorxeres.
+El piano presenta un motiu original de dos compassos. La mà dreta marca la pulsació amb acords curts i l'esquerra hi intercala notes de treset. El motiu reapareix en els descansos de la veu i a l'inici de la tornada, on s'adapta als acords. La veu combina finals sencers, finals que cedeix al piano i finals que tots dos doblen.
+
+La bateria obre i el piano entra al compàs següent. El baix entra un cop començada la primera frase cantada. El saxo, la trompeta i el trombó presenten un acord sostingut abans de les respostes ràpides i els possibles duets de quatre compassos.
 
 ## Veu: l'instrument de la referència fixa
 
 Quan l'historial té la partitura JSON de la referència fixa («It Must Be Love»), la melodia de veu de Piano Ska fa servir el mateix banc i programa que la melodia d'aquella partitura (el canal `synthLead`, que a «It Must Be Love» és el Saw Lead 0:81; si no n'hi ha, el canal `vocal`, una pista anomenada veu/lead/melodia o, si no, el canal melòdic més agut i menys acordal). Se'n copia el so sencer: banc i programa, l'equalització i la reverberació pròpies de l'instrument de la referència, els controladors inicials del canal (volum, expressió, modulació, brillantor…), el volum de la mescla de la referència (la mescla de partida de Piano Ska per a la melodia, -4 dB i menys mitjos i aguts, es neutralitza; els ajustos de l'usuari s'hi mantenen) i fins a dues pistes que doblen la melodia a l'uníson o a l'octava. A la targeta de la referència hi ha un selector per triar a mà el canal que fa de veu. El timbre es desa a `localStorage` (`skagenerator.pianoSkaVoice`) i s'aplica en renderitzar, a la ràdio i al taller. Sense referència, la veu continua sent el Saw Lead (0:81). Esborrar la partitura de referència torna al Saw Lead.
+
