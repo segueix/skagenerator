@@ -269,6 +269,7 @@
       options.leadGuitar = leadTurn % (builder.PUNK_LEAD_GUITARS?.length || 3);
       leadTurn++; try { localStorage.setItem(LEAD_KEY, String(leadTurn)); } catch {}
     }
+    if (subgenre === 'pianoska') options.melodyPreference = pianoSka.melodyPreferences(readMelodyTests());
     const song = studio.validateSong(builder.createAutoSong(engine, subgenre, options));
     lastSubgenre = subgenre;
     return { id: studio.uid(), replay: false, song };
@@ -651,7 +652,7 @@
 
   // ── Proves de melodia ──────────────────────────────────────────────
   const MELODY_KEY = 'radiospam.melodyTests', MELODY_LABELS = ['A', 'B', 'C'];
-  const melodyAudio = $('melody-audio');
+  const melodyAudio = $('melody-audio'), pianoSka = window.SkaPianoSka;
   let melodyTest = null, memoryTests = null, melodyRequest = 0, fragment = null;
   const fragmentUrls = new Map();
   function readMelodyTests() {
@@ -699,6 +700,8 @@
     $('melody-genre').value = test.song.settings.subgenre;
     $('melody-context').textContent = `${songKind(test.song)} · ${test.bpm} BPM · ${keyName({ settings: { ...test.song.settings, tonic: test.tonic ?? test.song.settings.tonic } })} · ${Math.round(test.bars * 240 / test.bpm)} s per fragment`;
     $('melody-vote').value = test.vote || '';
+    $('melody-recall-label').hidden = !test.variants.some(variant => variant.motif);
+    $('melody-recall').value = test.recall || '';
     $('melody-comment').value = test.comment || '';
     $('melody-full-version').value = MELODY_LABELS.includes(test.vote) ? test.vote : 'A';
     const row = $('melody-fragments');
@@ -725,13 +728,36 @@
       // La primera tornada amb prou notes audibles permet comparar els motius en el seu context real.
       for (let attempt = 0; attempt < 5; attempt++) {
         const song = studio.validateSong(builder.createAutoSong(engine, key, {
-          seed: studio.newSeed(), minutes: 2.5, vocal: false, bandProfiles: true, candidates: 1
+          seed: studio.newSeed(), minutes: 2.5, vocal: false, bandProfiles: true, candidates: 1,
+          ...(key === 'pianoska' ? { bpm: pickOne([126, 127, 128]), melodyComparison: true } : {})
         }));
         for (const seg of studio.segmentsOf(song).filter(item => item.section?.type === 'chorus' && item.bars >= 2)) {
           const bpm = seg.section.bpm ?? song.settings.bpm;
           const bars = Math.min(seg.bars, Math.max(2, Math.floor(20 * bpm / 240)));
           const part = studio.partFor(song, seg);
-          const variants = builder.melodyTestVariants(engine, song.settings, part, bars, studio.newSeed());
+          let variants;
+          if (key === 'pianoska') {
+            variants = song.pianoSkaAnalysis.motifs.map(motif => ({
+              motif,
+              notes: pianoSka.applyMelodyVariant(song, motif).sections.find(section => section.start === seg.start)
+                .pianoSka.notes.filter(n => n[4] === 'synthLead' && n[0] < bars * 4)
+                .map(([t, p, d]) => [Math.floor(t / 4), t % 4, p, d]),
+            }));
+            const heardScores = new Set();
+            variants = variants.filter(({ notes }) => {
+              const score = JSON.stringify(notes);
+              if (heardScores.has(score)) return false;
+              heardScores.add(score);
+              return true;
+            }).slice(0, 3);
+            // Canvia la posició dels candidats perquè la lletra no suggereixi cap preferència.
+            for (let i = variants.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [variants[i], variants[j]] = [variants[j], variants[i]];
+            }
+          } else {
+            variants = builder.melodyTestVariants(engine, song.settings, part, bars, studio.newSeed());
+          }
           if (variants.length < MELODY_LABELS.length) continue;
           const reference = engine.composeSongPart(song.settings, part);
           const test = { id: studio.uid(), created: Date.now(), song, bpm, bars, start: seg.start, tonic: reference.tonic,
@@ -752,8 +778,11 @@
   }
   const melodySongId = (test, label) => `melody-${test.id}-${label}`;
   function melodySong(test, variant) {
-    return studio.validateSong({ ...structuredClone(test.song), title: `${test.song.title.slice(0, 76)} · ${variant.label}`,
-      settings: { ...structuredClone(test.song.settings), riffSeed: variant.riffSeed } });
+    const song = structuredClone(test.song);
+    song.title = `${song.title.slice(0, 76)} · ${variant.label}`;
+    if (variant.motif) return studio.validateSong(pianoSka.applyMelodyVariant(song, variant.motif));
+    song.settings.riffSeed = variant.riffSeed;
+    return studio.validateSong(song);
   }
   async function playMelodyFragment(variant) {
     const test = melodyTest, request = ++melodyRequest;
@@ -796,11 +825,12 @@
   function saveMelodyResponse() {
     if (!melodyTest) return;
     const vote = $('melody-vote').value, comment = $('melody-comment').value.trim();
-    if (!vote && !comment && !melodyTest.vote && !melodyTest.comment) {
+    const recall = $('melody-recall-label').hidden ? '' : $('melody-recall').value;
+    if (!vote && !recall && !comment && !melodyTest.vote && !melodyTest.recall && !melodyTest.comment) {
       $('melody-status').textContent = 'Tria una resposta o escriu un comentari.';
       return;
     }
-    melodyTest.vote = vote; melodyTest.comment = comment; melodyTest.answered = Date.now();
+    melodyTest.vote = vote; melodyTest.recall = recall; melodyTest.comment = comment; melodyTest.answered = Date.now();
     saveMelodyTest(melodyTest);
     $('melody-status').textContent = 'Resposta desada a l’historial.';
   }
@@ -812,6 +842,7 @@
       const text = make('div', 'history-text');
       text.append(make('strong', '', test.song.title),
         make('small', '', `${new Date(test.created).toLocaleDateString('ca')} · ${songKind(test.song)} · ${melodyVoteName[test.vote] || (test.comment ? 'Amb comentari' : 'Pendent de resposta')}`));
+      if (test.recall) text.append(make('small', '', `Motiu recordat · ${test.recall === 'none' ? 'Cap d’aquests' : melodyVoteName[test.recall]}`));
       if (test.comment) text.append(make('small', '', test.comment));
       const actions = make('div', 'history-song-actions');
       const open = make('button', 'radio-button', 'Obre la prova');
@@ -1523,7 +1554,7 @@
       referenceAudio?.pause(); referenceScoreAudio?.pause();
       $('history-list-tools').hidden = true;
       $('history-bulk').hidden = true;
-      $('radio-history-summary').textContent = `${tests.length} ${tests.length === 1 ? 'prova' : 'proves'} · ${tests.filter(test => test.vote || test.comment).length} amb resposta`;
+      $('radio-history-summary').textContent = `${tests.length} ${tests.length === 1 ? 'prova' : 'proves'} · ${tests.filter(test => test.vote || test.recall || test.comment).length} amb resposta`;
       $('melody-export').disabled = !tests.length;
       $('radio-history-empty').hidden = !!tests.length;
       $('radio-history-empty').textContent = 'Encara no has fet cap prova de melodies.';
@@ -1653,7 +1684,7 @@
   }
   async function exportHistory(everything) {
     const all = readHistory(), list = all.filter(e => everything || e.vote || e.comment?.trim());
-    const tests = exportMelodyTests(readMelodyTests(), all).filter(test => everything || test.vote || test.comment ||
+    const tests = exportMelodyTests(readMelodyTests(), all).filter(test => everything || test.vote || test.recall || test.comment ||
       test.variants.some(variant => variant.fullSong?.vote || variant.fullSong?.comment));
     const reference = referenceScore || await referenceStore('readonly', undefined, referenceScoreKey).catch(()=>null);
     if (!list.length && !tests.length && !validReferenceScore(reference)) { toast(everything ? 'L’historial és buit.' : 'Encara no hi ha cap cançó votada o comentada.'); return; }
@@ -1783,7 +1814,7 @@
   $('radio-play').addEventListener('click', togglePlay);
   $('radio-skip').addEventListener('click', skip);
   $('radio-retry').addEventListener('click', () => { failures = 0; setPrep({ stage: 'compose', value: 0 }); if (waiting) playSilence(); fill(session); });
-  for (const [key, info] of Object.entries(engine.SUBGENRES)) if (info.style === 'ska' && !info.experimental) $('melody-genre').append(new Option(info.name, key));
+  for (const [key, info] of Object.entries(engine.SUBGENRES)) if (info.style === 'ska' && (!info.experimental || key === 'pianoska')) $('melody-genre').append(new Option(info.name, key));
   $('melody-open').addEventListener('click', () => showMelodyTest());
   $('melody-new').addEventListener('click', generateMelodyTest);
   $('melody-response').addEventListener('submit', event => { event.preventDefault(); saveMelodyResponse(); });
@@ -1834,3 +1865,4 @@
   showScreen('home');
   window.RadioSpam = { get state() { return { station, waiting, filling, current: current && { id: current.id, title: current.song.title, seconds: current.seconds, replay: current.replay }, queued: queue.length, singing: parked && { title: parked.title, progress: parked.progress }, takes: savedTakes.size, repertoire: likedSung(), upcoming: queue[0] && { id: queue[0].id, title: queue[0].song.title }, prep }; } };
 })();
+

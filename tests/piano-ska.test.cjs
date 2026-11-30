@@ -115,9 +115,11 @@ test('Piano Ska obre amb el motiu de piano, tres frases emparentades i una torna
  for (const section of [first, second, third]) {
   assert(notesOf(section, 'synthLead').every(([t, , d]) => t + d <= 14));
  }
- const hook = notesOf(chorus, 'synthLead').slice(0, 5);
- assert.equal(new Set(hook.slice(0, 4).map(n => n[1])).size, 1);
- assert.notEqual(hook[4][1], hook[0][1]);
+ const hook = notesOf(chorus, 'synthLead');
+ const motifRhythm = start => hook.filter(n => n[0] >= start && n[0] < start + 4)
+  .map(n => +(n[0] - start).toFixed(5));
+ assert(motifRhythm(0).length >= 4);
+ assert.deepEqual(motifRhythm(0), motifRhythm(4));
  checkSong(generated);
 });
 
@@ -143,3 +145,30 @@ test('Algunes peces tenen un passatge de 32 notes amb els dos metalls', () => {
  assert(trumpet.every(([time, pitch], i) => time === trombone[i][0] && pitch > trombone[i][1]));
 });
 
+
+test('Les proves Piano Ska comparteixen l’acompanyament i les respostes modifiquen la selecció', () => {
+ const base = builder.createAutoSong(engine, 'pianoska', { ...opts, melodyComparison: true });
+ const motifs = base.pianoSkaAnalysis.motifs.slice(0, 3);
+ const variants = motifs.map((motif, i) => ({ motif, label: 'ABC'[i] }));
+ const chorus = s => s.sections.find(section => section.type === 'chorus').pianoSka.notes;
+ const lead = s => chorus(s).filter(n => n[4] === 'synthLead');
+ const band = s => chorus(s).filter(n => n[4] !== 'synthLead');
+ const versions = motifs.map(motif => piano.applyMelodyVariant(base, motif));
+ assert.equal(new Set(versions.map(s => JSON.stringify(lead(s)))).size, 3);
+ assert.deepEqual(lead(base), lead(versions[0]));
+ for (const version of versions) {
+  assert.deepEqual(band(version), band(base));
+  assert(version.sections.every(s => piano.validScore(s.pianoSka, s.bars)));
+ }
+ const vote = { variants, heard: ['A', 'B', 'C'], recall: 'B' };
+ const weights = piano.melodyPreferences([vote]);
+ assert(weights.some(weight => weight !== 0));
+ assert(piano.melodyPreferences([{ ...vote, heard: ['B'] }]).every(weight => weight === 0));
+ const learned = Array.from({ length: 10 }, (_, i) => builder.createAutoSong(engine, 'pianoska', {
+  ...opts, seed: i + 1, melodyPreference: weights,
+ }));
+ const untrained = Array.from({ length: 10 }, (_, i) => builder.createAutoSong(engine, 'pianoska', {
+  ...opts, seed: i + 1, melodyPreference: [],
+ }));
+ assert(learned.some((s, i) => JSON.stringify(lead(s)) !== JSON.stringify(lead(untrained[i]))));
+});

@@ -118,6 +118,13 @@
               <option value="tie">M’agraden igual</option><option value="none">Cap d’aquestes</option>
             </select>
           </label>
+          <label id="melody-recall-label" for="melody-recall" hidden>Quin motiu recordes millor després de 30 segons sense escoltar-lo?
+            <select id="melody-recall">
+              <option value="">Tria una resposta</option>
+              <option value="A">Fragment A</option><option value="B">Fragment B</option><option value="C">Fragment C</option>
+              <option value="none">Cap d’aquests</option>
+            </select>
+          </label>
           <label for="melody-comment">Què t’ha fet decidir? <textarea id="melody-comment" maxlength="1000" rows="2" placeholder="Opcional"></textarea></label>
           <div class="melody-actions"><button type="submit" class="radio-button primary">Desa la resposta</button></div>
         </form>
@@ -457,3 +464,4 @@
   <dialog id="confirm-dialog"><form method="dialog"><h2 id="confirm-title">Començar una cançó nova?</h2><p id="confirm-message">Desa el projecte si el vols recuperar després.</p><div class="dialog-actions"><button class="button" value="cancel">Cancel·la</button><button class="button primary" value="confirm">Continua</button></div></form></dialog>
 </body>
 </html>
+
