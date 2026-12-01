@@ -3366,10 +3366,10 @@
         return notes;
     }
     // Subgènere instrumental experimental, amb la paleta harmònica nutty com a punt de partida.
-    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano', 'bass', 'drums'], timbres: {}, experimental: true, description: 'El piano porta la melodia, amb acompanyament de baix, bateria i acords de vent.' };
+    SUBGENRES.pianoska = { ...SUBGENRES.nutty, name: 'Piano Ska (experimental)', base: ['piano'], timbres: {}, experimental: true, description: 'Piano sol a dues mans per revisar els motius i les melodies.' };
     function composeSongPart(settings, part, fixedChords) {
         if (settings.subgenre === 'pianoska' && part.pianoSka) {
-            const score = part.pianoSka, instruments = (part.instruments ?? settings.instruments ?? [...SUBGENRES.pianoska.base, ...['sax', 'trumpet', 'trombone'].filter(name => score.notes.some(n => n[4] === name)), ...(score.notes.some(n => n[4] === 'synthLead') || settings.pianoSkaVersion === 2 ? ['synthLead'] : [])]).filter(n => ['piano', 'bass', 'drums', 'synthLead', 'sax', 'trumpet', 'trombone'].includes(n));
+            const score = part.pianoSka, instruments = (part.instruments ?? settings.instruments ?? [...(settings.pianoSkaVersion >= 6 ? SUBGENRES.pianoska.base : ['piano', 'bass', 'drums']), ...['sax', 'trumpet', 'trombone'].filter(name => score.notes.some(n => n[4] === name)), ...(score.notes.some(n => n[4] === 'synthLead') || settings.pianoSkaVersion === 2 ? ['synthLead'] : [])]).filter(n => ['piano', 'bass', 'drums', 'synthLead', 'sax', 'trumpet', 'trombone'].includes(n));
             const delta = Number(part.transpose || 0), notes = score.notes.map(n => [n[0], Math.max(0, Math.min(127, n[1] + delta)), n[2], n[3], n[4]]);
             const chords = score.chords.map(c => ({ ...c, root: c.root + delta, pcs: c.pcs.map(p => (p + delta + 12) % 12), notes: c.notes.map(p => p + delta) }));
             if (score.version === 2) {

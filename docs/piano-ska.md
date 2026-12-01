@@ -1,5 +1,9 @@
 # Piano Ska
 
+## Fase de revisió melòdica (desembre de 2026)
+
+Les peces noves de la ràdio, el taller i les proves de melodia generen una partitura només de piano (pianoSkaVersion 6). El piano entra al primer temps, amb les dues mans. Es mantenen la selecció de motius, les melodies i les respostes de l'arranjament anterior. El motor de baix, bateria i vents es conserva i es pot tornar a activar amb `pianoOnly: false` a `createSong`; les partitures antigues es reprodueixen sense canvis. La descripció següent documenta l'arranjament de grup anterior.
+
 Motor quartet, melodia primer. Tres materials de quatre compassos es seleccionen entre 380 candidats cadascun, amb gramàtica de contorn i ritme, pregunta/resposta i cerca harmònica per programació dinàmica. El piano porta la melodia i fa els acords, les introduccions i les respostes; el baix té una línia pròpia; la bateria prové del motor rítmic natiu. Saw Lead: banc 0 programa 81. Piano: 2:0; baix: 2:33; bateria: 0:69. Les pistes es desen com a partitura explícita de versió 2 (pianoSkaVersion 4) i es renderitzen sense regenerar l'arranjament. Les partitures antigues de versió 1 continuen compatibles.
 
 La ràdio i el taller utilitzen el mateix motor; la forma s'amplia per aproximar-se a la durada sol·licitada, i les empremtes de motius poden arribar a la memòria de cançons recents. Els cinc prototips originals utilitzaven formes explícites i memòria acumulada; es poden reproduir amb composeQuartet(engine, options, history). No hi ha veu humana ni un model de preferència dels oients, i encara no hi ha una puntuació artística global. No inclou cap material de Madness.
