@@ -219,6 +219,8 @@
   const harsh = (midi, chord) => chordPcs(chord).some(p => pc(midi - p) === 1);
 
   // ── Estat de la peça ─────────────────────────────────────────────────
+  // Tema principal de l'Èpic: sona per primer cop al tercer fragment; els dos primers ja en fan servir el motiu.
+  const withTheme = seed => { const theme = createTheme(seed >>> 0); return { theme, motif: theme.motif, themeIn: 2 }; };
   function createState(seed = Math.floor(Math.random() * 2 ** 31), genre = 'relax') {
     const r = rng(seed);
     if (genre === 'epic') {
@@ -229,7 +231,7 @@
         bpm: 86 + Math.floor(r() * 14), pulse: pick(r, ['triplet', 'triplet', 'eighth', 'sixteenth']),
         chapter: 1, chapterLeft: 3 + Math.floor(r() * 3), progression: null, lastChord: null,
         motif: null, lastNote: null, register: 70, phase: -Math.PI / 2 + r() * .8, wave: 7 + r() * 4,
-        pad: true, bass: null, pendingKey: null
+        pad: true, bass: null, pendingKey: null, ...withTheme(seed)
       };
     }
     const mode = r() < .72 ? 'major' : 'minor';
@@ -257,6 +259,112 @@
   const EPIC_TEXTURES = { pulse: 'Pols de piano', pulseChords: 'Pols i acords', full: 'Tota la força: pols, acords, synth i percussió' };
   const TEXTURES = { open: 'Acords oberts', roll: 'Acords arpegiats', arp: 'Arpegis', arpHarmony: 'Arpegis i melodia harmonitzada', wide: 'Arpegis amplis i melodia en octaves' };
 
+  // ── Èpic: el tema principal ──────────────────────────────────────────
+  // Una melodia es fa memorable perquè torna. L'Èpic té un tema de 4 compassos, triat entre centenars de
+  // candidats, que sona sencer cada 4–6 fragments (el primer cop, al tercer), sempre sobre la mateixa
+  // progressió; entremig, les melodies noves neixen del cap del tema. Abans de cada retorn, la música es
+  // buida (el pols sol i un redoble de timbales) i, de vegades, puja un to.
+  // Forma del tema: motiu (ritme reconeixible, salt amunt i baixada per graus), el motiu repetit un grau més
+  // avall, una resposta que puja fins a la nota més alta (un sol cop, cap als dos terços) i una cadència.
+  const THEME_CHORDS = { major: ['I', 'bVII', 'IV', 'V'], minor: ['i', 'bVI', 'bVII', 'v'] };
+  const HOOK_CELLS = [[1.5, .5, 2], [1, .5, .5, 2], [.5, .5, 1, 2], [1.5, .5, 1, 1], [2, 1, 1], [1, 1, 2], [.75, .25, 1, 2]];
+  const RESPONSE_CELLS = [[1, .5, .5, 1, 1], [.5, .5, 1, .5, .5, 1], [1, 1, 1, 1], [.5, .5, 1, 1, 1], [1.5, .5, 1, 1], [1, .5, .5, .5, .5, 1]];
+  const CADENCE_CELLS = [[2, 2], [3, 1], [1, 1, 2], [1.5, .5, 2]];
+  function themeCandidate(r) {
+    const key = { tonic: 0, mode: 'major' }, { toMidi, toDeg } = scaleMap(key);
+    const harmony = [[0, TRIAD], [10, TRIAD], [5, TRIAD], [7, TRIAD]].map(([root, tones]) => ({ root, tones }));
+    const cellA = pick(r, HOOK_CELLS), cellC = pick(r, RESPONSE_CELLS), cellD = pick(r, CADENCE_CELLS);
+    const degs = [];
+    // Compàs 1: comença en una nota de l'acord de tònica, salta amunt (quarta, quinta, sexta o octava) i baixa per graus.
+    let d = toDeg(pick(r, [64, 67, 67, 72]));
+    cellA.forEach((_, i) => { if (i === 1) d += pick(r, [4, 4, 5, 3, 7]); else if (i > 1) d -= pick(r, [1, 1, 1, 2]); degs.push(d); });
+    // Compàs 2: el mateix motiu, un grau més avall (o igual, o dos graus).
+    const shift = pick(r, [-1, -1, 0, -2, 1]);
+    const bar2 = degs.slice(0, cellA.length).map(x => x + shift);
+    degs.push(...bar2);
+    // Compàs 3: la resposta puja fins al punt culminant.
+    const top = Math.max(...degs) + pick(r, [1, 1, 2, 3]);
+    d = degs[degs.length - 1];
+    const climb = cellC.length, peakAt = Math.min(climb - 1, Math.max(1, Math.round(climb * pick(r, [.6, .7, .8]))));
+    for (let i = 0; i < climb; i++) { d = i === peakAt ? top : i < peakAt ? d + Math.max(1, Math.round((top - d) / (peakAt - i + 1))) : d - pick(r, [1, 2]); if (i < peakAt && d >= top) d = top - 1; degs.push(d); }
+    // Compàs 4: baixa fins a una nota de la dominant (la cinquena o la segona).
+    const goal = pick(r, [4, 4, 1, 6, 8]);
+    for (let i = 0; i < cellD.length; i++) { const left = cellD.length - i; d = i === cellD.length - 1 ? goal : d + Math.round((goal - d) / left) || -1; degs.push(d); }
+    const rhythm = [...cellA, ...cellA, ...cellC, ...cellD];
+    const notes = [];
+    let beat = 0;
+    rhythm.forEach((dur, i) => {
+      const bar = Math.floor(beat / 4), chord = harmony[bar];
+      let midi = toMidi(degs[i]);
+      const strong = Math.abs(beat - Math.round(beat)) < 1e-6 && Math.round(beat) % 2 === 0;
+      // Notes de l'acord als temps forts i a les llargues; a la resta, res que fregui l'acord (p. ex. Si damunt de Si♭).
+      const clash = chordPcs(chord).some(p => pc(midi - p) === 1 || pc(p - midi) === 1 && !SCALES.major.includes(pc(midi)) );
+      if (strong || dur >= 1.5 || harsh(midi, chord) || clash) midi = snapToChord(midi, chord, notes.length ? midi - notes[notes.length - 1].midi : 0);
+      notes.push({ beat, dur, midi });
+      beat += dur;
+    });
+    return { notes, cells: [cellA, cellA], hook: cellA.length };
+  }
+  // Puntuació de memorabilitat: extensió cantable, salt inicial, pic únic als dos terços, salts compensats, pocs girs.
+  function themeScore(theme) {
+    const p = theme.notes.map(n => n.midi), iv = p.slice(1).map((x, i) => x - p[i]);
+    const range = Math.max(...p) - Math.min(...p);
+    let score = -Math.max(0, range - 14) * .6 - Math.max(0, 7 - range) * .6;
+    const steps = iv.filter(x => Math.abs(x) <= 2).length / iv.length;
+    score += steps >= .5 ? 1 : -(.5 - steps) * 8;
+    if (iv[0] >= 5 && iv[0] <= 9) score += 2;
+    const peak = Math.max(...p), at = p.indexOf(peak), pos = theme.notes[at].beat / 16;
+    if (p.filter(x => x === peak).length === 1) score += 1.5;
+    if (pos >= .5 && pos <= .8) score += 1.5;
+    let turns = 0, last = 0;
+    iv.forEach((x, i) => {
+      if (Math.abs(x) >= 5 && i + 1 < iv.length && Math.sign(iv[i + 1]) === -Math.sign(x) && Math.abs(iv[i + 1]) <= 2) score += .6;
+      if (Math.abs(x) === 6) score -= 1.5;
+      if (Math.abs(x) > 9) score -= 1;
+      if (x && last && Math.sign(x) !== Math.sign(last)) turns++;
+      if (x) last = x;
+    });
+    score -= Math.max(0, turns - 5) * .5;
+    for (let i = 2; i < p.length; i++) if (p[i] === p[i - 1] && p[i] === p[i - 2]) score -= 1;
+    if (pc(p[p.length - 1]) === 7) score += 1;
+    // Ritme del motiu amb caràcter (puntejat o sincopat) i varietat d'intervals.
+    if (theme.cells[0].some(d => d === 1.5 || d === .75)) score += .5;
+    score += Math.min(1, new Set(iv.map(Math.abs)).size / 6);
+    return score;
+  }
+  function createTheme(seed) {
+    const r = rng((seed ^ 0x7E3A11) >>> 0);
+    let best = null, bestScore = -Infinity;
+    // (Una mica d'atzar desempata els millors: cada peça té el seu tema.)
+    for (let i = 0; i < 400; i++) { const c = themeCandidate(r), score = themeScore(c) + r() * 1.2; if (score > bestScore) { best = c; bestScore = score; } }
+    // El motiu (compassos 1 i 2) és la llavor de les melodies de desenvolupament.
+    const { toDeg } = scaleMap({ tonic: 0, mode: 'major' });
+    const head = best.notes.slice(0, best.hook * 2).map(n => toDeg(n.midi));
+    return {
+      score: Math.round(bestScore * 10) / 10,
+      notes: best.notes.map(n => ({ beat: n.beat, dur: n.dur, offset: n.midi - 60 })),
+      motif: { meter: 4, cells: best.cells.map(c => c.slice()), steps: head.map((x, i) => i ? x - head[i - 1] : 0) }
+    };
+  }
+  // El tema a la tonalitat del moment (en menor, amb la tercera, la sexta i la sèptima baixes), a l'octava
+  // que el deixa al registre de la melodia i més a prop de l'última nota que ha sonat.
+  function themeNotes(theme, key, lastNote) {
+    const base = 60 + (key.tonic > 6 ? key.tonic - 12 : key.tonic);
+    const minor = { 4: 3, 9: 8, 11: 10 };
+    const raw = theme.notes.map(n => {
+      let off = n.offset;
+      if (key.mode === 'minor') { const o = Math.floor(off / 12), p = pc(off); off = o * 12 + (minor[p] ?? p); }
+      return { ...n, midi: base + off };
+    });
+    const mean = raw.reduce((s, n) => s + n.midi, 0) / raw.length;
+    const options = [-12, 0, 12].filter(k => mean + k >= 64 && mean + k <= 80);
+    const shift = (options.length ? options : [0]).reduce((a, k) => {
+      const cost = x => lastNote != null ? Math.abs(raw[0].midi + x - lastNote) : Math.abs(mean + x - 72);
+      return cost(k) < cost(a) ? k : a;
+    }, (options.length ? options : [0])[0]);
+    return raw.map(n => ({ beat: n.beat, dur: n.dur, midi: n.midi + shift }));
+  }
+
   // ── Un fragment ──────────────────────────────────────────────────────
   // Retorna la partitura (format importedPerformance del motor) i la informació per a la pantalla.
   function composeFragment(state) {
@@ -265,10 +373,13 @@
     const chordTable = epic ? DEGREES_EPIC : DEGREES, moveTable = epic ? MOVES_EPIC : MOVES, cellTable = epic ? EPIC_CELLS : CELLS;
     const spb = 60 / bpm, barBeats = meter, total = BARS * barBeats;
     // Energia a onades lentes: de calma a plenitud i tornada, amb una mica d'atzar.
-    const energy = epic ? clamp(.64 + .3 * Math.sin(state.phase + index * 2 * Math.PI / state.wave) + (r() - .5) * .14, .3, .98)
+    // Èpic: el fragment del tema (amb tota la força) i el que el prepara.
+    const themeNow = epic && !!state.theme && state.themeIn <= 0, buildUp = epic && !!state.theme && state.themeIn === 1;
+    const wave = epic ? clamp(.64 + .3 * Math.sin(state.phase + index * 2 * Math.PI / state.wave) + (r() - .5) * .14, .3, .98)
       : clamp(.5 + .36 * Math.sin(state.phase + index * 2 * Math.PI / state.wave) + (r() - .5) * .14, .08, .97);
+    const energy = themeNow ? Math.max(.9, wave) : wave;
     const calm = energy < (epic ? .45 : .32);
-    const interlude = index > 2 && calm && r() < .25;
+    const interlude = index > 2 && calm && r() < .25 && !buildUp;
     const texture = epic ? (energy < .52 ? 'pulse' : energy < .76 ? 'pulseChords' : 'full')
       : energy < .22 ? 'open' : energy < .36 ? 'roll' : energy < .62 ? 'arp' : energy < .82 ? 'arpHarmony' : 'wide';
     // Harmonia: la de l'últim capítol (variada) o una de nova, sempre continuant des de l'acord anterior.
@@ -276,23 +387,27 @@
     let degrees;
     if (state.progression && from && r() < .7) degrees = varyProgression(r, key.mode, state.progression, from, moveTable);
     else degrees = progression(r, key.mode, from, moveTable);
-    const chords = degrees.map(d => makeChord(key, d, r, null, chordTable));
+    // El tema sempre sona sobre la seva progressió (dues vegades: antecedent i conseqüent).
+    if (themeNow) degrees = [...THEME_CHORDS[key.mode], ...THEME_CHORDS[key.mode]];
+    const chords = degrees.map(d => makeChord(key, d, r, themeNow ? chordTable[key.mode][d][1][0] : null, chordTable));
     // L'últim fragment del capítol acaba a la dominant de la tonalitat nova (primer suspesa i després resolta).
-    const modulating = state.chapterLeft <= 1;
-    const upcoming = modulating ? nextKey(r, key, epic) : null;
+    // Abans del tema, de vegades puja un to (el tema arriba més amunt).
+    const lift = buildUp && state.chapterLeft > 1 && key.mode === 'major' && r() < .45;
+    const modulating = state.chapterLeft <= 1 || lift;
+    const upcoming = lift ? { tonic: pc(key.tonic + 2), mode: 'major' } : modulating ? nextKey(r, key, epic) : null;
     const halves = chords.map(c => [c]);
     if (upcoming) {
       const dom = pc(upcoming.tonic + 7);
       halves[BARS - 1] = epic
         ? [{ degree: 'V', root: dom, tones: SUS4T, quality: 'sus4', key: upcoming }, { degree: 'V', root: dom, tones: TRIAD, quality: '', key: upcoming }]
         : [{ degree: 'V', root: dom, tones: SUS4, quality: 'sus4', key: upcoming }, { degree: 'V', root: dom, tones: upcoming.mode === 'major' ? [0, 4, 7, 14] : [0, 4, 7, 10], quality: upcoming.mode === 'major' ? 'add9' : '7', key: upcoming }];
-    } else if (r() < .35) {
+    } else if (!themeNow && r() < .35) {
       // De tant en tant, el darrer compàs es parteix en dos acords (p. ex. ii–V).
       const last = chords[BARS - 1], before = Object.keys(moveTable[key.mode]).filter(d => moveTable[key.mode][d][last.degree] && d !== last.degree);
       if (before.length) halves[BARS - 1] = [makeChord(key, pick(r, before), r, null, chordTable), last];
     }
     // Èpic: la semicadència sovint fa la quarta suspesa que es resol (sus4 → acord).
-    if (epic && chords[3].tones === TRIAD && ['V', 'IV', 'bVII'].includes(chords[3].degree) && r() < .5) halves[3] = [{ ...chords[3], tones: SUS4T, quality: 'sus4' }, chords[3]];
+    if (epic && !themeNow && chords[3].tones === TRIAD && ['V', 'IV', 'bVII'].includes(chords[3].degree) && r() < .5) halves[3] = [{ ...chords[3], tones: SUS4T, quality: 'sus4' }, chords[3]];
     const bars = halves.map((list, bar) => list.map((chord, i) => ({ chord, start: bar * barBeats + i * barBeats / list.length, beats: barBeats / list.length })));
     const chordAt = beat => { const bar = bars[Math.min(BARS - 1, Math.floor(beat / barBeats))]; return (bar.find(h => beat >= h.start - 1e-6 && beat < h.start + h.beats - 1e-6) || bar[bar.length - 1]).chord; };
 
@@ -364,6 +479,21 @@
       void notes;
     }
 
+    if (themeNow) {
+      // El tema, dues vegades; la segona acaba en una altra nota de l'acord (més oberta, demana continuar).
+      melody.length = 0;
+      const notes = themeNotes(state.theme, key, state.lastNote);
+      for (const half of [0, 1]) notes.forEach((n, i) => {
+        const beat = n.beat + half * 16, chord = chordAt(beat);
+        let midi = half && i === notes.length - 1 ? snapToChord(n.midi + 3, chord, 1) : n.midi;
+        const strong = Math.abs(beat - Math.round(beat)) < 1e-6 && Math.round(beat) % 2 === 0;
+        if ((strong || n.dur >= 1.5) && !chordPcs(chord).includes(pc(midi))) midi = snapToChord(midi, chord, 0);
+        melody.push({ beat, dur: n.dur, note: midi, bar: Math.floor(beat / barBeats), strong });
+      });
+    }
+    // Abans del tema, l'últim compàs es queda sense melodia.
+    if (buildUp) for (let i = melody.length - 1; i >= 0; i--) if (melody[i].beat >= total - barBeats) melody.splice(i, 1);
+
     // Mà esquerra: baix (a prop de l'anterior) i arpegi o acords oberts, amb el pedal canviat a cada acord.
     const left = [], pedal = [];
     let bass = state.bass ?? 43;
@@ -387,9 +517,11 @@
         for (let n = 53; n <= 66 && stab.length < 3; n++) if (pcs.includes(pc(n)) && (!stab.length || n - stab[stab.length - 1] >= 3)) stab.push(n);
         for (let i = 0; i < count; i++) {
           const t = start + i * sub, onBeat = Math.abs(t - Math.round(t)) < 1e-6;
-          left.push({ beat: t, dur: sub * .85, note: bass + 12, velocity: vel(onBeat ? 42 : 33, i === 0 ? 6 : 0) });
-          if (onBeat || texture === 'full') left.push({ beat: t, dur: onBeat ? Math.min(1, beats) * .95 : sub * .85, note: bass, velocity: vel(onBeat ? 46 : 30, i === 0 ? 6 : 0) });
-          if (texture !== 'pulse' && (onBeat || texture === 'full' && Math.abs((t - start) % 1 - .5) < 1e-6))
+          // (Abans del tema, els dos últims compassos creixen i es queden sense acords.)
+          const rise = buildUp && t >= total - 2 * barBeats, swell = rise ? Math.round((t - (total - 2 * barBeats)) * 2.6) : 0;
+          left.push({ beat: t, dur: sub * .85, note: bass + 12, velocity: vel(onBeat ? 42 : 33, (i === 0 ? 6 : 0) + swell) });
+          if (onBeat || texture === 'full') left.push({ beat: t, dur: onBeat ? Math.min(1, beats) * .95 : sub * .85, note: bass, velocity: vel(onBeat ? 46 : 30, (i === 0 ? 6 : 0) + swell) });
+          if (!rise && texture !== 'pulse' && (onBeat || texture === 'full' && Math.abs((t - start) % 1 - .5) < 1e-6))
             for (const n of stab) left.push({ beat: t + .01, dur: (onBeat ? .45 : .3), note: n, velocity: vel(onBeat ? 34 : 28) });
         }
         continue;
@@ -444,10 +576,16 @@
       for (const n of voicing) pad.push({ beat: half.start, dur: half.beats, note: n, velocity: clamp(Math.round((epic ? 46 : 40) + energy * 22), 30, 76) });
     }
     // Èpic: el synth dobla la melodia quan l'energia puja, i la percussió marca el pols (bombo, timbales i plat).
-    const lead = epic && texture !== 'pulse' ? melody.map(n => ({ beat: n.beat, dur: n.dur, note: n.note, velocity: clamp(Math.round(62 + energy * 20), 50, 96) })) : [];
+    const lead = epic && texture !== 'pulse' ? melody.filter(n => !buildUp || n.beat < total - 2 * barBeats).map(n => ({ beat: n.beat, dur: n.dur, note: n.note, velocity: clamp(Math.round(62 + energy * 20), 50, 96) })) : [];
     const drums = [];
-    if (epic && texture !== 'pulse' && !interlude) for (let bar = 0; bar < BARS; bar++) {
+    if (epic && (texture !== 'pulse' || buildUp) && !interlude) for (let bar = 0; bar < BARS; bar++) {
       const b = bar * barBeats;
+      // Abans del tema: redoble de timbales que creix durant tot l'últim compàs.
+      if (buildUp && bar === BARS - 1) {
+        for (let i = 0; i < 16; i++) drums.push({ beat: b + i * .25, dur: .25, note: [41, 43, 45, 47][Math.floor(i / 4)], velocity: clamp(44 + i * 4, 40, 112) });
+        continue;
+      }
+      if (texture === 'pulse') continue;
       drums.push({ beat: b, dur: .25, note: 36, velocity: clamp(Math.round(78 + energy * 20), 60, 110) });
       if (texture === 'full') drums.push({ beat: b + 2, dur: .25, note: 36, velocity: clamp(Math.round(62 + energy * 16), 50, 96) });
       if (texture === 'full' && (bar === 0 || bar === 4)) drums.push({ beat: b, dur: 1, note: 49, velocity: bar === 0 ? 84 : 70 });
@@ -498,14 +636,15 @@
     const lastHalf = bars[BARS - 1][bars[BARS - 1].length - 1];
     const info = {
       index, genre: (GENRES[state.genre] || GENRE).name, chapter: state.chapter, key: keyName(key), nextKey: upcoming ? keyName(upcoming) : null, bpm, meter, energy: Math.round(energy * 100) / 100,
-      texture: interlude ? (epic ? 'Pausa: el pols sol' : 'Interludi') : (epic ? EPIC_TEXTURES : TEXTURES)[texture], pad: !!pad.length, lead: !!lead.length, drums: !!drums.length, seconds,
+      theme: themeNow, texture: themeNow ? 'Tema principal' : buildUp ? 'Preparant el tema…' : interlude ? (epic ? 'Pausa: el pols sol' : 'Interludi') : (epic ? EPIC_TEXTURES : TEXTURES)[texture], pad: !!pad.length, lead: !!lead.length, drums: !!drums.length, seconds,
       chords: bars.flatMap(bar => bar.map(h => ({ time: h.start * spb, label: chordLabel(h.chord) }))),
       melody: melody.map(n => ({ time: n.beat * spb, dur: n.dur * spb, note: n.note })),
       notes: [...left, ...right].map(n => ({ time: n.beat * spb, dur: n.dur * spb, note: n.note })).sort((a, b) => a.time - b.time),
       firstNote: melody[0]?.note ?? null, lastNote: lastMelody?.note ?? null
     };
     state.index++;
-    state.motif = motif; state.freshMotif = false;
+    state.motif = themeNow ? state.theme.motif : motif; state.freshMotif = false;
+    if (epic && state.theme) state.themeIn = themeNow ? 4 + Math.floor(r() * 3) : state.themeIn - 1;
     state.lastNote = lastMelody ? lastMelody.note : state.lastNote;
     state.bass = bass;
     state.register = epic ? clamp(Math.round(register * .7 + 70 * .3), 66, 75) : clamp(Math.round(register * .7 + 67 * .3), 64, 72);
@@ -515,7 +654,7 @@
     if (upcoming) {
       // Capítol nou: tonalitat nova (el primer acord serà la tònica), de vegades amb un altre compàs i tempo.
       state.key = upcoming; state.chapter++; state.chapterLeft = 3 + Math.floor(r() * 4);
-      state.progression = null; state.freshMotif = true;
+      state.progression = null; state.freshMotif = !epic;
       state.lastChord = { degree: upcoming.mode === 'major' ? 'V' : 'v', key: upcoming, root: pc(upcoming.tonic + 7), tones: epic ? TRIAD : SUS4 };
       if (epic) {
         // Cada capítol una mica més ràpid (amb algun respir), i de tant en tant un altre pols.

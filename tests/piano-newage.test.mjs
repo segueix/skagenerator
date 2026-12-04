@@ -91,8 +91,38 @@ test('Èpic-New Age: més ràpid, amb pols de piano, synth i percussió quan l�
   assert(list.some(f => f.info.drums) && list.some(f => !f.info.drums) && list.some(f => f.info.lead));
   for (let i = 1; i < list.length; i++) {
     const before = list[i - 1].info.lastNote, first = list[i].info.firstNote;
-    if (before != null && first != null) assert(Math.abs(first - before) <= 12, `salt de ${before} a ${first}`);
+    // (L'entrada del tema, després del compàs buit que el prepara, pot venir de més lluny.)
+    if (before != null && first != null && !list[i].info.theme) assert(Math.abs(first - before) <= 12, `salt de ${before} a ${first}`);
     if (list[i - 1].info.nextKey) assert.equal(list[i].info.key, list[i - 1].info.nextKey);
   }
   assert(new Set(list.map(f => f.info.key)).size >= 3);
+});
+
+test('Èpic-New Age: el tema principal torna sencer cada 5–7 fragments, preparat i sempre igual', () => {
+  const state = piano.createState(11, 'epic'), theme = state.theme, list = Array.from({ length: 40 }, () => piano.composeFragment(state));
+  // Tema memorable: salt amunt al començament, nota més alta única i extensió cantable.
+  const pitches = theme.notes.map(n => n.offset);
+  assert(pitches[1] - pitches[0] >= 4, `salt inicial ${pitches[1] - pitches[0]}`);
+  assert.equal(pitches.filter(p => p === Math.max(...pitches)).length, 1);
+  assert(Math.max(...pitches) - Math.min(...pitches) <= 16);
+  assert.equal(theme.notes.reduce((sum, n) => sum + n.dur, 0), 16);
+  const at = list.map((f, i) => f.info.theme ? i : -1).filter(i => i >= 0);
+  assert.equal(at[0], 2);
+  for (let k = 1; k < at.length; k++) assert(at[k] - at[k - 1] >= 5 && at[k] - at[k - 1] <= 7, `retorns ${at}`);
+  for (const i of at) {
+    const { info } = list[i], prev = list[i - 1].info;
+    assert.equal(info.texture, 'Tema principal');
+    assert(info.lead && info.drums);
+    assert.equal(prev.texture, 'Preparant el tema…');
+    // El fragment anterior deixa buit l'últim compàs (sense melodia).
+    assert(prev.melody.every(n => n.time < prev.seconds * 7 / 8 - 1e-6));
+    // El ritme i els intervals del tema són els mateixos a cada retorn (també en una altra tonalitat).
+    const shape = f => f.info.melody.slice(0, theme.notes.length);
+    const intervals = f => shape(f).slice(1).map((n, j) => n.note - shape(f)[j].note);
+    assert.deepEqual(shape(list[i]).map(n => Math.round(n.dur / (60 / info.bpm) * 4)), theme.notes.map(n => Math.round(n.dur * 4)));
+    if (info.key.endsWith('major')) assert.deepEqual(intervals(list[i]), pitches.slice(1).map((p, j) => p - pitches[j]));
+  }
+  // Seeds diferents, temes diferents.
+  const themes = new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(piano.createState(100 + i, 'epic').theme.notes)));
+  assert(themes.size >= 25);
 });
