@@ -13,6 +13,7 @@ await mkdir('dist/vendor/world', { recursive: true });
 await copyFile('vendor/world/world.wasm', 'dist/vendor/world/world.wasm');
 await cp('licenses', 'dist/licenses', { recursive: true });
 await cp('exemples', 'dist/exemples', { recursive: true });
+await cp('mostres', 'dist/mostres', { recursive: true });
 await build({ entryPoints: ['audio/worker.mjs'], bundle: true, outfile: 'dist/sample-worker.js',
   format: 'iife', platform: 'browser', target: 'es2022', minify: true, legalComments: 'external' });
 const ort = 'node_modules/onnxruntime-web/dist';
