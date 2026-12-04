@@ -59,6 +59,11 @@
   // Adreça de cada emissora (?emissora=batucada) i, a la Batucada, de l'estil triat (&estil=percudium):
   // es pot compartir l'emissora; cadascú hi sentirà les seves cançons, compostes al seu dispositiu.
   const STATION_SLUGS = { ska: 'ska', punk: 'punk', mix: 'ska-punk', batucada: 'batucada', piano: 'piano' };
+  // Gènere de l'emissora Piano (Relax-New Age o Èpic-New Age): es recorda i va a l'adreça (&estil=epic-new-age).
+  const PIANO_GENRE_KEY = 'radiospam.pianoGenre', pianoGenres = window.PianoNewAge?.GENRES || {};
+  let pianoGenre = 'relax';
+  try { const saved = localStorage.getItem(PIANO_GENRE_KEY); if (pianoGenres[saved]) pianoGenre = saved; } catch {}
+  const pianoGenreBySlug = slug => Object.keys(pianoGenres).find(key => pianoGenres[key].slug === String(slug || '').toLowerCase()) || null;
   const STYLE_SLUGS = { samba: 'samba', reggae: 'samba-reggae', ijexa: 'ijexa', percudium: 'percudium', maracatu: 'maracatu', baiao: 'baiao', funk: 'samba-funk' };
   const fromSlug = (map, slug) => Object.keys(map).find(key => map[key] === String(slug || '').toLowerCase()) || null;
   // Emissora a què pertany una cançó (les de batucada són d'estil ska però només hi sona la batucada).
@@ -575,13 +580,13 @@
     url.searchParams.delete('emissora'); url.searchParams.delete('estil');
     if (style) {
       url.searchParams.set('emissora', STATION_SLUGS[style]);
-      const chosen = style === 'batucada' && favorite.startsWith('batucada:') ? STYLE_SLUGS[favorite.slice(9)] : null;
+      const chosen = style === 'batucada' && favorite.startsWith('batucada:') ? STYLE_SLUGS[favorite.slice(9)] : style === 'piano' ? pianoGenres[pianoGenre]?.slug : null;
       if (chosen) url.searchParams.set('estil', chosen);
     }
     return url.href;
   }
   function stationName(style = station) {
-    const chosen = style === 'batucada' && favorite.startsWith('batucada:') ? engine.BATUCADA_RHYTHMS[favorite.slice(9)]?.name : null;
+    const chosen = style === 'batucada' && favorite.startsWith('batucada:') ? engine.BATUCADA_RHYTHMS[favorite.slice(9)]?.name : style === 'piano' ? pianoGenres[pianoGenre]?.name : null;
     return chosen ? `${STATIONS[style]} · ${chosen}` : STATIONS[style] || '';
   }
   function showAddress(push) {
@@ -594,6 +599,10 @@
   // Enllaç per compartir: la pàgina de l'emissora (punk/, batucada/percudium/…), que porta el títol
   // «Escolta Punk a Ràdio SPAM» i la seva imatge per a WhatsApp i les altres apps, i obre la ràdio.
   function shareLink(style = station) {
+    if (style === 'piano' && pianoGenres[pianoGenre]) {
+      const genre = pianoGenres[pianoGenre];
+      return { url: new URL(`piano/${genre.slug}/`, new URL('.', location.href)).href, title: `Escolta Piano ${genre.name} a Ràdio SPAM` };
+    }
     const chosen = style === 'batucada' && favorite.startsWith('batucada:') ? favorite.slice(9) : null;
     const path = `${STATION_SLUGS[style]}/${chosen && STYLE_SLUGS[chosen] ? `${STYLE_SLUGS[chosen]}/` : ''}`;
     const label = chosen && engine.BATUCADA_RHYTHMS[chosen] ? `Batucada ${engine.BATUCADA_RHYTHMS[chosen].name}` : STATIONS[style];
@@ -880,11 +889,19 @@
     }));
   }
 
-  // ── Emissora Piano: Relax-New Age, una sola peça infinita ─────────────
+  // ── Emissora Piano: una sola peça infinita (Relax-New Age o Èpic-New Age) ─
   // No passa per la cua de cançons ni per l'historial: piano-newage.js compon un fragment de 8 compassos rere
-  // l'altre (sempre n'hi ha un parell a punt) i els encadena al rellotge d'un AudioContext, sense silencis.
+  // l'altre (sempre n'hi ha un parell a punt), els enganxa en una sola ona i la fa sonar per un element <audio>
+  // (MP3 a una MediaSource, o WAV l'un rere l'altre): així continua sonant amb la pantalla del mòbil apagada.
   const pianoNewAge = window.PianoNewAge;
   let pianoPlayer = null, pianoFrame = 0, pianoKeys = null;
+  function setPianoGenre(genre) {
+    if (!pianoGenres[genre]) return;
+    pianoGenre = genre;
+    try { localStorage.setItem(PIANO_GENRE_KEY, genre); } catch {}
+    for (const button of document.querySelectorAll('[data-piano-genre]')) button.setAttribute('aria-pressed', String(button.dataset.pianoGenre === genre));
+    $('radio').dataset.genre = genre;
+  }
   function startPiano() {
     if (!pianoNewAge) { toast('No s’ha pogut carregar el piano.'); return; }
     if (station) leaveStation(false);
@@ -895,17 +912,29 @@
     session++; station = 'piano'; failures = 0;
     if (navigator.locks?.request && !releaseLock) navigator.locks.request('radiospam-on-air', () => new Promise(resolve => { releaseLock = resolve; })).catch(() => {});
     pianoPlayer ||= pianoNewAge.createPlayer({
-      render: (spec, rate, options) => sampleAudio.render(spec, rate, options), rate: RATE, onChange: () => renderPiano(),
+      render: (spec, rate, options) => sampleAudio.render(spec, rate, options), rate: RATE, media: $('piano-audio'),
+      encoderUrl: 'piano-encoder.js?v=dev', wav: audioUtils.encodeWav, onChange: () => renderPiano(),
       onError: error => toast(`El piano s’ha encallat: ${reasonOf(error)}`)
     });
-    pianoPlayer.start(); // dins del toc: el navegador deixa engegar el so
+    setPianoGenre(pianoGenre);
+    pianoPlayer.start(undefined, pianoGenre); // dins del toc: el navegador deixa engegar el so
     $('radio-invite').hidden = true;
     showAddress(true);
     showScreen('piano'); buildPianoKeys(); renderPiano();
-    if ('mediaSession' in navigator) {
-      try { if (window.MediaMetadata) navigator.mediaSession.metadata = new window.MediaMetadata({ title: pianoNewAge.GENRE.name, artist: 'Radio Spam · Piano', album: 'Emissora Piano' }); } catch {}
-    }
+    pianoMetadata();
     cancelAnimationFrame(pianoFrame); pianoFrame = requestAnimationFrame(pianoTick);
+  }
+  function pianoMetadata() {
+    if (!('mediaSession' in navigator)) return;
+    try { if (window.MediaMetadata) navigator.mediaSession.metadata = new window.MediaMetadata({ title: pianoGenres[pianoGenre]?.name || 'Piano', artist: 'Radio Spam · Piano', album: 'Emissora Piano' }); } catch {}
+  }
+  // Canvi de gènere: la peça torna a començar amb l'altre (dins del toc del botó).
+  function choosePianoGenre(genre) {
+    if (!pianoGenres[genre] || (genre === pianoGenre && pianoPlayer?.state.active)) return;
+    setPianoGenre(genre);
+    if (station !== 'piano') return;
+    pianoPlayer.start(undefined, genre);
+    showAddress(false); pianoMetadata(); renderPiano();
   }
   function stopPiano() {
     pianoPlayer?.stop(); cancelAnimationFrame(pianoFrame);
@@ -924,7 +953,8 @@
     for (let note = 36; note <= 96; note++) {
       const key = document.createElement('i'), isWhite = white.includes(note % 12);
       key.className = isWhite ? 'white' : 'black';
-      if (isWhite) { key.style.left = `${(w / whites) * 100}%`; w++; } else key.style.left = `${(w / whites) * 100}%`;
+      key.style.left = `${(w / whites) * 100}%`;
+      if (isWhite) w++;
       box.append(key); pianoKeys.set(note, key);
     }
   }
@@ -944,14 +974,16 @@
   }
   function renderPiano() {
     if (station !== 'piano' || !pianoPlayer) return;
-    const state = pianoPlayer.state, cur = state.current, status = state.status;
+    const state = pianoPlayer.state, cur = state.current, status = state.status, genre = pianoGenres[pianoGenre];
     const section = $('radio-piano'), failed = status.stage === 'error';
     section.classList.toggle('is-waiting', !cur);
-    section.classList.toggle('is-playing', !!cur && !state.paused);
+    section.classList.toggle('is-playing', !!state.playing && !state.paused);
+    $('piano-genre-tag').textContent = `Piano · ${genre?.name || ''}`;
+    $('piano-title').textContent = genre?.name || 'Piano';
     const percent = status.value == null ? null : Math.round(status.value * 100);
     $('piano-loading-title').textContent = failed ? 'El piano s’ha encallat' : 'Obrint el piano…';
     $('piano-loading-detail').textContent = failed ? 'No s’ha pogut gravar el fragment. Torna-ho a provar.'
-      : status.stage === 'bank' ? `Baixant el piano${percent == null ? '…' : ` · ${percent} %`}` : 'Component els primers compassos…';
+      : status.stage === 'bank' ? `Baixant el piano${percent == null ? '…' : ` · ${percent} %`}` : cur ? 'Ja sona…' : 'Component els primers compassos…';
     $('piano-loading-bar').style.width = `${status.stage === 'bank' ? percent ?? 0 : 0}%`;
     $('piano-loading-bar').parentElement.classList.toggle('unknown', status.stage !== 'bank' && !failed);
     $('piano-retry').hidden = !failed;
@@ -961,7 +993,7 @@
     play.setAttribute('aria-label', state.paused ? 'Reprodueix' : 'Pausa');
     if (cur) {
       $('piano-meta').textContent = `${cur.key} · ${cur.bpm} BPM · ${cur.meter}/4 · Capítol ${cur.chapter} · Fragment ${cur.index + 1}`;
-      $('piano-section').textContent = `${cur.texture}${cur.pad ? ' · amb pad' : ''}${cur.nextKey ? ` · modula cap a ${cur.nextKey}` : ''}`;
+      $('piano-section').textContent = `${cur.texture}${cur.pad && pianoGenre === 'relax' ? ' · amb pad' : ''}${cur.nextKey ? ` · modula cap a ${cur.nextKey}` : ''}`;
     }
     $('piano-ahead').textContent = state.ready ? `${state.ready} fragment${state.ready > 1 ? 's' : ''} a punt` : '';
     $('piano-next').textContent = !cur ? '' : failed ? 'No s’ha pogut compondre el fragment següent.'
@@ -971,6 +1003,8 @@
   }
   $('piano-play').addEventListener('click', togglePiano);
   $('piano-retry').addEventListener('click', () => pianoPlayer?.retry());
+  for (const button of document.querySelectorAll('[data-piano-genre]')) button.addEventListener('click', () => choosePianoGenre(button.dataset.pianoGenre));
+  setPianoGenre(pianoGenre);
 
   // ── Pantalles ────────────────────────────────────────────────────────
   let historyOpen = false, filter = 'all';
@@ -1860,6 +1894,8 @@
     if (!style) { $('radio-invite').hidden = true; return null; }
     const rhythm = style === 'batucada' ? fromSlug(STYLE_SLUGS, params.get('estil')) : null;
     if (rhythm) { favorite = `batucada:${rhythm}`; favoriteSelect.value = favorite; try { localStorage.setItem(FAVORITE_KEY, favorite); } catch {} }
+    const genre = style === 'piano' ? pianoGenreBySlug(params.get('estil')) : null;
+    if (genre) setPianoGenre(genre);
     $('radio-invite-name').textContent = `Emissora ${stationName(style)}`;
     $('radio-invite').hidden = false;
     $('radio-invite').dataset.station = style;

@@ -49,3 +49,9 @@ Les dependències són reproduïdes al bundle local sample-worker.js. Les llicè
 `vendor/world/world.wasm` és WORLD (Masanori Morise), en la versió que inclou pyworld 0.3.5, compilat a
 WebAssembly sense canvis al codi de l'analitzador ni del sintetitzador. Llicència BSD modificada:
 vegeu `WORLD-LICENSE.txt`.
+
+## lamejs (codificador MP3 de l'emissora Piano)
+
+`vendor/lame/lame.min.js` és lamejs 1.2.1 (port a JavaScript de LAME, https://github.com/zhuker/lamejs;
+LAME: https://lame.sourceforge.io), sense modificacions, carregat com a fitxer separat pel worker
+`piano-encoder.js`. LGPL-3.0: vegeu `lamejs-LICENSE.txt`.

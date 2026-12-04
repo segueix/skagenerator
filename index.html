@@ -34,7 +34,7 @@
         <button type="button" class="radio-station ska" data-station="ska"><span class="station-art" aria-hidden="true"></span><span class="station-name">SKA</span><span class="station-sub">Jamaicà · Rocksteady · Early reggae · 2-tone · Nutty · Swing · Ska-punk</span><span class="station-go" aria-hidden="true">▶</span></button>
         <button type="button" class="radio-station punk" data-station="punk"><span class="station-art" aria-hidden="true"></span><span class="station-name">PUNK</span><span class="station-sub">Punk del 77 · Oi! · Garage · Post-punk · Skate punk · Hardcore · Pop-punk · Horror punk</span><span class="station-go" aria-hidden="true">▶</span></button>
         <button type="button" class="radio-station mix" data-station="mix"><span class="station-art" aria-hidden="true"></span><span class="station-name">SKA-PUNK</span><span class="station-sub">Totes dues barrejades: una de ska, una de punk</span><span class="station-go" aria-hidden="true">▶</span></button>
-        <button type="button" class="radio-station piano" data-station="piano"><span class="station-art" aria-hidden="true"></span><span class="station-name">PIANO</span><span class="station-sub">Relax-New Age · Una sola peça infinita que es compon mentre sona</span><span class="station-go" aria-hidden="true">▶</span></button>
+        <button type="button" class="radio-station piano" data-station="piano"><span class="station-art" aria-hidden="true"></span><span class="station-name">PIANO</span><span class="station-sub">Relax-New Age · Èpic-New Age · Una sola peça infinita que es compon mentre sona</span><span class="station-go" aria-hidden="true">▶</span></button>
         <button type="button" class="radio-station batucada" data-station="batucada"><span class="station-art" aria-hidden="true"></span><span class="station-name">BATUCADA</span><span class="station-sub">Només percussió · Samba · Samba-reggae · Ijexá · Maracatu · Baião · Samba-funk · Percudium · Crides, breques i solos de repique</span><span class="station-go" aria-hidden="true">▶</span></button>
       </div>
       <button type="button" class="radio-button melody-open" id="melody-open">Prova melodies d’ska</button>
@@ -109,8 +109,12 @@
           <button type="button" class="radio-button" id="piano-retry" hidden>↻ Torna-ho a provar</button>
         </div>
       </div>
+      <div class="piano-genres" role="group" aria-label="Gènere">
+        <button type="button" class="radio-chip" data-piano-genre="relax" aria-pressed="true">🌙 Relax-New Age</button>
+        <button type="button" class="radio-chip" data-piano-genre="epic" aria-pressed="false">🔥 Èpic-New Age</button>
+      </div>
       <div class="player-info">
-        <p class="player-tag"><span>Piano · Relax-New Age</span><span class="player-replay">∞ Peça infinita</span></p>
+        <p class="player-tag"><span id="piano-genre-tag">Piano · Relax-New Age</span><span class="player-replay">∞ Peça infinita</span></p>
         <h2 id="piano-title">Relax-New Age</h2>
         <p class="player-meta" id="piano-meta"></p>
         <p class="player-section" id="piano-section" aria-live="off"></p>
@@ -124,6 +128,7 @@
         <button type="button" class="player-play" id="piano-play" aria-label="Pausa" disabled><span aria-hidden="true">❚❚</span></button>
       </div>
       <p class="player-next" id="piano-next" role="status"></p>
+      <audio id="piano-audio" preload="auto" playsinline></audio>
     </section>
     <section class="radio-screen radio-melody" id="radio-melody" aria-labelledby="melody-title" hidden>
       <h2 id="melody-title" tabindex="-1">Prova melodies d’ska</h2>

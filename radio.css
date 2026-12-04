@@ -28,6 +28,7 @@ html:not(.radio-on) .radio { display: none; }
 .radio[data-station="batucada"] .disc-label { font-size: calc(var(--size) * .046); }
 .radio[data-station="piano"] { --st: #b8a8ff; --st-text: #15123a; --st-2: #ffc4ea; }
 .radio[data-station="piano"] .disc-label { font-size: calc(var(--size) * .07); }
+.radio[data-station="piano"][data-genre="epic"] { --st: #ffb547; --st-text: #2a1300; --st-2: #ff6b5e; }
 .radio button { font: inherit; color: inherit; touch-action: manipulation; }
 .radio :focus-visible { outline: 3px solid var(--st-2); outline-offset: 2px; }
 
@@ -134,6 +135,9 @@ html:not(.radio-on) .radio { display: none; }
 .piano-keys i.mel { background: var(--st-2); }
 .piano-keys i.black.mel { background: #ff8fd2; }
 .piano-progress .player-times { margin-top: 0; }
+/* Tria del gènere del piano (la peça torna a començar amb l'altre). */
+.piano-genres { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.piano-genres .radio-chip[aria-pressed="true"] { background: var(--st); color: var(--st-text); border-color: var(--st); }
 .radio-foot { margin: 0; font-size: 12.5px; color: var(--r-muted); }
 /* Interruptor de la ràdio instrumental. */
 .radio-toggle { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; border-radius: 20px; background: var(--r-card); border: 1.5px solid var(--r-line); cursor: pointer; }

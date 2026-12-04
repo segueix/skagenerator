@@ -73,3 +73,26 @@ test('els fragments sonen amb el piano gravat i s’encadenen sense saturar', as
     assert(least > .7, `limitador ${least}`);
   }
 });
+
+test('Èpic-New Age: més ràpid, amb pols de piano, synth i percussió quan l’energia puja, i el mateix encadenament', () => {
+  const state = piano.createState(5, 'epic'), list = Array.from({ length: 40 }, () => piano.composeFragment(state));
+  const relax = fragments(5, 40);
+  const mean = items => items.reduce((s, f) => s + f.info.bpm, 0) / items.length;
+  assert(mean(list) >= mean(relax) + 18, `tempo ${mean(list)} vs ${mean(relax)}`);
+  for (const { performance, info } of list) {
+    referencePerformance(performance);
+    assert.equal(info.genre, 'Èpic-New Age');
+    assert(info.bpm >= 84 && info.bpm <= 112);
+    // Pols: moltes més notes a la mà esquerra que al Relax (repetides a cada subdivisió).
+    assert(info.notes.length > info.melody.length * 3);
+    if (info.drums) assert(performance.channels.some(c => c.drums && c.channel === 9));
+    for (const n of info.melody) assert(n.note >= 58 && n.note <= 88, `nota ${n.note}`);
+  }
+  assert(list.some(f => f.info.drums) && list.some(f => !f.info.drums) && list.some(f => f.info.lead));
+  for (let i = 1; i < list.length; i++) {
+    const before = list[i - 1].info.lastNote, first = list[i].info.firstNote;
+    if (before != null && first != null) assert(Math.abs(first - before) <= 12, `salt de ${before} a ${first}`);
+    if (list[i - 1].info.nextKey) assert.equal(list[i].info.key, list[i - 1].info.nextKey);
+  }
+  assert(new Set(list.map(f => f.info.key)).size >= 3);
+});

@@ -9,7 +9,9 @@ export const SHARE_PAGES = [
   { path: 'ska/', station: 'ska', query: 'emissora=ska', label: 'Ska', image: 'ska.jpg', sub: 'Jamaicà, rocksteady, 2-tone, ska-punk… cançons noves, compostes al teu dispositiu.' },
   { path: 'punk/', station: 'punk', query: 'emissora=punk', label: 'Punk', image: 'punk.jpg', sub: 'Punk del 77, Oi!, hardcore, pop-punk… cançons noves, compostes al teu dispositiu.' },
   { path: 'ska-punk/', station: 'mix', query: 'emissora=ska-punk', label: 'Ska-Punk', image: 'ska-punk.jpg', sub: 'Una de ska, una de punk. Cançons noves, compostes al teu dispositiu.' },
-  { path: 'piano/', station: 'piano', query: 'emissora=piano', label: 'Piano', image: 'piano.jpg', sub: 'Relax-New Age: una sola peça de piano infinita, que es compon mentre sona.' },
+  { path: 'piano/', station: 'piano', query: 'emissora=piano', label: 'Piano', image: 'piano.jpg', sub: 'Relax-New Age i Èpic-New Age: una sola peça de piano infinita, que es compon mentre sona.' },
+  { path: 'piano/relax-new-age/', station: 'piano', query: 'emissora=piano&estil=relax-new-age', label: 'Relax-New Age', image: 'piano-relax.jpg', sub: 'Piano lent i arpegis: una peça infinita que es compon mentre sona.' },
+  { path: 'piano/epic-new-age/', station: 'piano', query: 'emissora=piano&estil=epic-new-age', label: 'Èpic-New Age', image: 'piano-epic.jpg', sub: 'Pols de piano, melodia heroica, synth i timbales: una peça infinita que no s’atura.' },
   { path: 'batucada/', station: 'batucada', query: 'emissora=batucada', label: 'Batucada', image: 'batucada.jpg', sub: 'Només percussió: samba, samba-reggae, ijexá, maracatu, baião, samba-funk i Percudium.' },
   { path: 'batucada/samba/', station: 'batucada', query: 'emissora=batucada&estil=samba', label: 'Samba', image: 'batucada-samba.jpg', sub: 'Batucada de samba: surdos, caixes, repiques i tamborins.' },
   { path: 'batucada/samba-reggae/', station: 'batucada', query: 'emissora=batucada&estil=samba-reggae', label: 'Samba-reggae', image: 'batucada-samba-reggae.jpg', sub: 'Batucada de samba-reggae, a ritme de Salvador.' },
@@ -20,7 +22,9 @@ export const SHARE_PAGES = [
   { path: 'batucada/samba-funk/', station: 'batucada', query: 'emissora=batucada&estil=samba-funk', label: 'Samba-funk', image: 'batucada.jpg', sub: 'Batucada de samba-funk: surdos amb groove i caixa al contratemps.' }
 ];
 // Text del títol de l'enllaç: «Escolta Punk a Ràdio SPAM» (a la Batucada amb estil, «Escolta Batucada Percudium…»).
-export const shareTitle = p => `Escolta ${p.station === 'batucada' && p.path !== 'batucada/' ? `Batucada ${p.label}` : p.label} a Ràdio SPAM`;
+// (Al Piano amb gènere, «Escolta Piano Èpic-New Age…».)
+const PREFIX = { batucada: 'Batucada', piano: 'Piano' };
+export const shareTitle = p => `Escolta ${PREFIX[p.station] && p.path !== `${p.station}/` ? `${PREFIX[p.station]} ${p.label}` : p.label} a Ràdio SPAM`;
 const escape = text => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 function metaTags({ title, description, image, url }) {
   return [`<meta property="og:type" content="website">`, `<meta property="og:site_name" content="Ràdio SPAM">`,

@@ -5,6 +5,10 @@ import { prepareSoundBank } from './prepare-soundbank.mjs';
 import { buildSharePages } from './share-pages.mjs';
 await mkdir('dist', { recursive: true });
 for (const file of ['veu.html', 'veu.js', 'index.html', 'styles.css', 'app.js', 'radioambient.js', 'sample-audio.js', 'audio-utils.js', 'lyrics-ca.js', 'lyrics.js', 'ska-bands.js', 'piano-ska.js', 'piano-newage.js', 'song-builder.js', 'radio.js', 'radio.css', 'visualizer.js', 'browser-singing.js', 'umidaji-browser.js', 'matxa-singer.js', 'world.js', 'matxa-worker.js']) await copyFile(file, `dist/${file}`);
+await copyFile('piano-encoder.js', 'dist/piano-encoder.js');
+// Codificador MP3 de l'emissora Piano (lamejs, fitxer separat; vegeu licenses/THIRD_PARTY_NOTICES.md).
+await mkdir('dist/vendor/lame', { recursive: true });
+await copyFile('node_modules/lamejs/lame.min.js', 'dist/vendor/lame/lame.min.js');
 await mkdir('dist/vendor/world', { recursive: true });
 await copyFile('vendor/world/world.wasm', 'dist/vendor/world/world.wasm');
 await cp('licenses', 'dist/licenses', { recursive: true });
@@ -40,6 +44,13 @@ await writeFile('dist/browser-singing.js', singer);
 let umidaji = await readFile('dist/umidaji-browser.js', 'utf8');
 umidaji = umidaji.replace("'umidaji-worker.js'", "'umidaji-worker.js?v=" + await hash('umidaji-worker.js') + "'");
 await writeFile('dist/umidaji-browser.js', umidaji);
+// El worker del piano, amb la seva versió (i la del codificador) perquè no es barregi amb una de la memòria cau.
+let encoderWorker = await readFile('dist/piano-encoder.js', 'utf8');
+encoderWorker = encoderWorker.replace("'vendor/lame/lame.min.js'", `'vendor/lame/lame.min.js?v=${await hash('vendor/lame/lame.min.js')}'`);
+await writeFile('dist/piano-encoder.js', encoderWorker);
+let radioScript = await readFile('dist/radio.js', 'utf8');
+radioScript = radioScript.replace("'piano-encoder.js?v=dev'", `'piano-encoder.js?v=${await hash('piano-encoder.js')}'`);
+await writeFile('dist/radio.js', radioScript);
 let html = await readFile('dist/index.html', 'utf8');
 for (const file of ['styles.css', 'app.js', 'radioambient.js', 'sample-audio.js', 'audio-utils.js', 'lyrics-ca.js', 'lyrics.js', 'ska-bands.js', 'piano-ska.js', 'piano-newage.js', 'song-builder.js', 'radio.js', 'radio.css', 'visualizer.js', 'matxa-singer.js', 'browser-singing.js', 'umidaji-browser.js'])
   html = html.replaceAll(`"${file}"`, `"${file}?v=${await hash(file)}` + '"');

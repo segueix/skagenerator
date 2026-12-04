@@ -33,4 +33,6 @@ test('pàgines per compartir cada emissora: títol, imatge per a WhatsApp i redi
   assert.equal(titles['ska-punk/'], 'Escolta Ska-Punk a Ràdio SPAM');
   assert.equal(titles['batucada/'], 'Escolta Batucada a Ràdio SPAM');
   assert.equal(titles['batucada/percudium/'], 'Escolta Batucada Percudium a Ràdio SPAM');
+  assert.equal(titles['piano/'], 'Escolta Piano a Ràdio SPAM');
+  assert.equal(titles['piano/epic-new-age/'], 'Escolta Piano Èpic-New Age a Ràdio SPAM');
 });

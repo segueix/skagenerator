@@ -16,7 +16,13 @@
   const noteName = (pitch, key) => (key && !flatKey(key) ? SHARPS : FLATS)[pitch];
   const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
   const BARS = 8;
-  const GENRE = { key: 'relax-new-age', name: 'Relax-New Age' };
+  // Dos gèneres: Relax (lent, arpegis i pedal) i Èpic (més ràpid i enèrgic: pols de piano que empeny, melodia
+  // heroica doblada per un synth, pad i percussió quan l'energia puja). Cap dels dos no copia cap peça existent.
+  const GENRES = {
+    relax: { key: 'relax', name: 'Relax-New Age', slug: 'relax-new-age' },
+    epic: { key: 'epic', name: 'Èpic-New Age', slug: 'epic-new-age' }
+  };
+  const GENRE = GENRES.relax;
   const pc = x => ((x % 12) + 12) % 12;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   function rng(seed) {
@@ -33,16 +39,27 @@
 
   // ── Harmonia ─────────────────────────────────────────────────────────
   // Graus de cada mode: distància a la tònica i colors d'acord (intervals des de la fonamental).
+  const TRIAD = [0, 4, 7], MINOR = [0, 3, 7], SUS4T = [0, 5, 7];
   const MAJ7 = [0, 4, 7, 11], ADD9 = [0, 4, 7, 14], M7 = [0, 3, 7, 10], M9 = [0, 3, 7, 10, 14], MADD9 = [0, 3, 7, 14], SUS4 = [0, 5, 7, 14], SUS2 = [0, 2, 7, 12];
   const DEGREES = {
     major: { I: [0, [ADD9, MAJ7, SUS2]], ii: [2, [M7, M9]], iii: [4, [M7]], IV: [5, [MAJ7, ADD9]], V: [7, [SUS4, ADD9]], vi: [9, [M7, M9, MADD9]], bVII: [10, [ADD9]] },
     minor: { i: [0, [M9, MADD9, M7]], bIII: [3, [MAJ7, ADD9]], iv: [5, [M7, M9]], v: [7, [M7]], bVI: [8, [MAJ7, ADD9]], bVII: [10, [ADD9, SUS2]] }
+  };
+  // Èpic: tríades netes (i la quarta suspesa que es resol), com una fanfàrria.
+  const DEGREES_EPIC = {
+    major: { I: [0, [TRIAD]], ii: [2, [MINOR]], iii: [4, [MINOR]], IV: [5, [TRIAD]], V: [7, [TRIAD, SUS4T]], vi: [9, [MINOR]], bVII: [10, [TRIAD]] },
+    minor: { i: [0, [MINOR]], bIII: [3, [TRIAD]], iv: [5, [MINOR]], v: [7, [MINOR]], bVI: [8, [TRIAD]], bVII: [10, [TRIAD]] }
   };
   const MOVES = {
     major: { I: { IV: 3, vi: 3, V: 2, ii: 1.5, iii: 1, bVII: .6 }, ii: { V: 3, IV: 1.5, vi: 1, I: .7 }, iii: { vi: 3, IV: 2.5, ii: .8 },
       IV: { I: 2.5, V: 2, ii: 1, vi: 1.6, iii: .6 }, V: { vi: 2.5, I: 2.5, IV: 1.5 }, vi: { IV: 3, ii: 1.5, V: 1.5, iii: 1, I: 1 }, bVII: { IV: 2, I: 2 } },
     minor: { i: { bVI: 3, bVII: 2, iv: 2, bIII: 2, v: 1 }, bIII: { bVII: 2, bVI: 2, iv: 1.5, i: 1 }, iv: { bVII: 2, i: 2, bVI: 1, v: 1 },
       v: { bVI: 2.5, i: 2, iv: 1 }, bVI: { bVII: 3, bIII: 2, i: 1.5, iv: 1.5 }, bVII: { i: 3, bIII: 2, bVI: 1 } }
+  };
+  // Èpic: més IV, V i ♭VII (el gir mixolidi de les fanfàrries).
+  const MOVES_EPIC = {
+    major: { ...MOVES.major, I: { IV: 3, V: 2.5, vi: 2, bVII: 1.5, ii: .5, iii: .4 }, IV: { I: 2.5, V: 2.5, vi: 1.4, ii: .6, bVII: .8 }, bVII: { IV: 2, I: 2.5 } },
+    minor: { ...MOVES.minor, i: { bVI: 3, bVII: 2.5, iv: 1.5, bIII: 2, v: .6 } }
   };
   // On ha de caure la frase: al compàs 4 (semicadència), al 8 (acord que demana continuar) i on comença.
   const CADENCE = {
@@ -52,17 +69,17 @@
   const TONIC = { major: 'I', minor: 'i' };
   const QUALITY = tones => {
     const key = tones.join(',');
-    return { '0,4,7,11': 'maj7', '0,4,7,14': 'add9', '0,3,7,10': 'm7', '0,3,7,10,14': 'm9', '0,3,7,14': 'm(add9)', '0,5,7,14': 'sus4', '0,2,7,12': 'sus2', '0,4,7': '', '0,4,7,10': '7' }[key] ?? '';
+    return { '0,4,7,11': 'maj7', '0,4,7,14': 'add9', '0,3,7,10': 'm7', '0,3,7,10,14': 'm9', '0,3,7,14': 'm(add9)', '0,5,7,14': 'sus4', '0,2,7,12': 'sus2', '0,4,7': '', '0,4,7,10': '7', '0,3,7': 'm', '0,5,7': 'sus4' }[key] ?? '';
   };
   const chordLabel = chord => `${noteName(chord.root, chord.key)}${chord.quality ? ' ' + chord.quality : ''}`;
-  function makeChord(key, degree, r, keep) {
-    const [offset, colors] = DEGREES[key.mode][degree];
-    const tones = keep && DEGREES[key.mode][degree][1].includes(keep) ? keep : pick(r, colors);
+  function makeChord(key, degree, r, keep, table = DEGREES) {
+    const [offset, colors] = table[key.mode][degree];
+    const tones = keep && colors.includes(keep) ? keep : pick(r, colors);
     return { degree, root: pc(key.tonic + offset), tones, quality: QUALITY(tones), key: { ...key } };
   }
   // Progressió de 8 compassos amb les cadències al seu lloc i que continuï des de l'acord anterior.
-  function progression(r, mode, from) {
-    const moves = MOVES[mode], cad = CADENCE[mode];
+  function progression(r, mode, from, table = MOVES) {
+    const moves = table[mode], cad = CADENCE[mode];
     for (let attempt = 0; attempt < 400; attempt++) {
       const list = [];
       const starts = cad.start.filter(d => !from || moves[from]?.[d]);
@@ -77,8 +94,8 @@
     return mode === 'major' ? ['I', 'V', 'vi', 'IV', 'I', 'iii', 'IV', 'V'] : ['i', 'bVI', 'bIII', 'bVII', 'i', 'iv', 'bVI', 'bVII'];
   }
   // Varia una progressió coneguda (un o dos acords) sense trencar les cadències ni l'encadenament.
-  function varyProgression(r, mode, list, from) {
-    const moves = MOVES[mode], cad = CADENCE[mode];
+  function varyProgression(r, mode, list, from, table = MOVES) {
+    const moves = table[mode], cad = CADENCE[mode];
     for (let attempt = 0; attempt < 60; attempt++) {
       const next = list.slice();
       const changes = 1 + (r() < .4 ? 1 : 0);
@@ -105,25 +122,36 @@
       half: [[1, 2], [2, 1], [.5, .5, 2], [3]],
       end: [[2, -1], [1, 1, -1], [3]] }
   };
+  // Èpic: notes llargues als temps forts i anacrusis, gairebé sense silencis (la música no s'atura).
+  const EPIC_CELLS = {
+    4: { flow: [[3, 1], [2, 1, 1], [1.5, .5, 2], [1, 1, 2], [2, 2], [.5, .5, 1, 2], [1, .5, .5, 2], [2, .5, .5, 1]],
+      calm: [[3, 1], [2, 2], [2, 1, 1], [1.5, .5, 2]],
+      half: [[2, 2], [3, 1], [1, 1, 2], [1.5, .5, 2]],
+      end: [[3, 1], [2, 1, 1], [2, 2], [3, -1]] }
+  };
   const noteCount = cell => cell.filter(d => d > 0).length;
-  function randomSteps(r, count) {
+  function randomSteps(r, count, leapy = false) {
     const steps = [0];
     const shape = r();
     for (let i = 1; i < count; i++) {
-      const size = r() < .58 ? 1 : r() < .7 ? 2 : r() < .5 ? 0 : 3 + Math.floor(r() * 2);
+      // Èpic: més salts (quarta, quinta, octava) i comença sovint amb una quinta amunt.
+      if (leapy && i === 1 && r() < .5) { steps.push(pick(r, [4, 4, 3, 7])); continue; }
+      const size = leapy ? (r() < .45 ? 1 : r() < .45 ? 2 : r() < .8 ? 3 + Math.floor(r() * 2) : 0)
+        : r() < .58 ? 1 : r() < .7 ? 2 : r() < .5 ? 0 : 3 + Math.floor(r() * 2);
       // Forma: arc (puja i baixa), descendent o ona.
       const up = shape < .45 ? i < count * .55 : shape < .75 ? r() < .3 : i % 3 !== 0;
       steps.push(up ? size : -size);
     }
     return steps;
   }
-  function newMotif(r, meter, calm) {
-    const pool = CELLS[meter][calm ? 'calm' : 'flow'];
+  function newMotif(r, meter, calm, table = CELLS) {
+    const pool = table[meter][calm ? 'calm' : 'flow'];
     const cells = [pick(r, pool), pick(r, pool)];
-    return { meter, cells, steps: randomSteps(r, noteCount(cells[0]) + noteCount(cells[1])) };
+    return { meter, cells, steps: randomSteps(r, noteCount(cells[0]) + noteCount(cells[1]), table === EPIC_CELLS) };
   }
   // Cada fragment, una melodia nova: el motiu de l'anterior amb una o dues transformacions.
-  function mutateMotif(r, motif, calm) {
+  function mutateMotif(r, motif, calm, table = CELLS) {
+    const leapy = table === EPIC_CELLS;
     const m = { meter: motif.meter, cells: motif.cells.map(c => c.slice()), steps: motif.steps.slice() };
     const ops = [];
     const count = 1 + (r() < .45 ? 1 : 0);
@@ -136,12 +164,12 @@
         }
       } else if (op === 'rhythm') {
         const bar = r() < .5 ? 0 : 1;
-        const pool = CELLS[m.meter][calm ? 'calm' : 'flow'];
+        const pool = table[m.meter][calm ? 'calm' : 'flow'];
         let cell = pick(r, pool);
         for (let k = 0; k < 6 && cell.join() === m.cells[bar].join(); k++) cell = pick(r, pool);
         const before = noteCount(m.cells[0]);
         const old = bar === 0 ? m.steps.slice(0, before) : m.steps.slice(before);
-        const fresh = randomSteps(r, noteCount(cell));
+        const fresh = randomSteps(r, noteCount(cell), leapy);
         const merged = fresh.map((s, i) => i < old.length && r() < .7 ? old[i] : s);
         m.cells[bar] = cell;
         m.steps = bar === 0 ? [...merged, ...m.steps.slice(before)] : [...m.steps.slice(0, before), ...merged];
@@ -150,11 +178,11 @@
         m.steps = m.steps.map((s, i) => i ? -s : 0);
       } else {
         // Resposta: el segon compàs del motiu passa a ser el primer, i se'n fa un de nou.
-        const pool = CELLS[m.meter][calm ? 'calm' : 'flow'];
+        const pool = table[m.meter][calm ? 'calm' : 'flow'];
         const before = noteCount(m.cells[0]);
         const tail = m.steps.slice(before);
         m.cells = [m.cells[1], pick(r, pool)];
-        m.steps = [0, ...tail.slice(1), ...randomSteps(r, noteCount(m.cells[1]))].slice(0, noteCount(m.cells[0]) + noteCount(m.cells[1]));
+        m.steps = [0, ...tail.slice(1), ...randomSteps(r, noteCount(m.cells[1]), leapy)].slice(0, noteCount(m.cells[0]) + noteCount(m.cells[1]));
         while (m.steps.length < noteCount(m.cells[0]) + noteCount(m.cells[1])) m.steps.push(r() < .5 ? 1 : -1);
       }
     }
@@ -191,69 +219,93 @@
   const harsh = (midi, chord) => chordPcs(chord).some(p => pc(midi - p) === 1);
 
   // ── Estat de la peça ─────────────────────────────────────────────────
-  function createState(seed = Math.floor(Math.random() * 2 ** 31)) {
+  function createState(seed = Math.floor(Math.random() * 2 ** 31), genre = 'relax') {
     const r = rng(seed);
+    if (genre === 'epic') {
+      // Èpic: gairebé sempre major, 4/4, més ràpid (i cada capítol una mica més), pols en tresets, corxeres o semicorxeres.
+      const mode = r() < .85 ? 'major' : 'minor';
+      return {
+        genre, seed: seed >>> 0, index: 0, key: { tonic: pick(r, mode === 'major' ? [0, 2, 3, 5, 7, 10] : [2, 4, 9, 0]), mode }, meter: 4,
+        bpm: 86 + Math.floor(r() * 14), pulse: pick(r, ['triplet', 'triplet', 'eighth', 'sixteenth']),
+        chapter: 1, chapterLeft: 3 + Math.floor(r() * 3), progression: null, lastChord: null,
+        motif: null, lastNote: null, register: 70, phase: -Math.PI / 2 + r() * .8, wave: 7 + r() * 4,
+        pad: true, bass: null, pendingKey: null
+      };
+    }
     const mode = r() < .72 ? 'major' : 'minor';
     const tonic = pick(r, mode === 'major' ? [0, 2, 3, 5, 7, 8, 10] : [2, 4, 7, 9, 0]);
     const meter = r() < .78 ? 4 : 3;
     return {
-      seed: seed >>> 0, index: 0, key: { tonic, mode }, meter, bpm: 62 + Math.floor(r() * 12),
+      genre: 'relax', seed: seed >>> 0, index: 0, key: { tonic, mode }, meter, bpm: 62 + Math.floor(r() * 12),
       chapter: 1, chapterLeft: 3 + Math.floor(r() * 3), progression: null, lastChord: null,
       motif: null, lastNote: null, register: 67, phase: -Math.PI / 2 + r() * .6, wave: 8 + r() * 5,
       pad: r() < .7, bass: null, pendingKey: null
     };
   }
   const keyName = key => `${noteName(key.tonic, key)} ${key.mode === 'major' ? 'major' : 'menor'}`;
-  function nextKey(r, key) {
-    const options = key.mode === 'major'
+  function nextKey(r, key, epic = false) {
+    // Èpic: sovint puja un to (el canvi de to que encén la tornada final).
+    const options = epic ? (key.mode === 'major'
+      ? [[2, 'major', 3], [5, 'major', 2], [7, 'major', 2], [9, 'minor', 1], [10, 'major', 1], [3, 'major', 1]]
+      : [[3, 'major', 3], [2, 'minor', 1.5], [8, 'major', 1.5], [5, 'minor', 1]])
+      : key.mode === 'major'
       ? [[5, 'major', 3], [7, 'major', 2.5], [9, 'minor', 2.5], [2, 'major', 1.5], [8, 'major', 1], [10, 'major', 1]]
       : [[3, 'major', 3], [5, 'minor', 2], [7, 'minor', 1.5], [0, 'major', 1.2], [2, 'minor', 1]];
     const choice = options[Number(weighted(r, Object.fromEntries(options.map((o, i) => [i, o[2]]))))];
     return { tonic: pc(key.tonic + choice[0]), mode: choice[1] };
   }
+  const EPIC_TEXTURES = { pulse: 'Pols de piano', pulseChords: 'Pols i acords', full: 'Tota la força: pols, acords, synth i percussió' };
   const TEXTURES = { open: 'Acords oberts', roll: 'Acords arpegiats', arp: 'Arpegis', arpHarmony: 'Arpegis i melodia harmonitzada', wide: 'Arpegis amplis i melodia en octaves' };
 
   // ── Un fragment ──────────────────────────────────────────────────────
   // Retorna la partitura (format importedPerformance del motor) i la informació per a la pantalla.
   function composeFragment(state) {
     const r = rng((state.seed ^ Math.imul(state.index + 1, 0x9E3779B1)) >>> 0);
-    const index = state.index, key = { ...state.key }, meter = state.meter, bpm = state.bpm;
+    const index = state.index, key = { ...state.key }, meter = state.meter, bpm = state.bpm, epic = state.genre === 'epic';
+    const chordTable = epic ? DEGREES_EPIC : DEGREES, moveTable = epic ? MOVES_EPIC : MOVES, cellTable = epic ? EPIC_CELLS : CELLS;
     const spb = 60 / bpm, barBeats = meter, total = BARS * barBeats;
     // Energia a onades lentes: de calma a plenitud i tornada, amb una mica d'atzar.
-    const energy = clamp(.5 + .36 * Math.sin(state.phase + index * 2 * Math.PI / state.wave) + (r() - .5) * .14, .08, .97);
-    const calm = energy < .32;
+    const energy = epic ? clamp(.64 + .3 * Math.sin(state.phase + index * 2 * Math.PI / state.wave) + (r() - .5) * .14, .3, .98)
+      : clamp(.5 + .36 * Math.sin(state.phase + index * 2 * Math.PI / state.wave) + (r() - .5) * .14, .08, .97);
+    const calm = energy < (epic ? .45 : .32);
     const interlude = index > 2 && calm && r() < .25;
-    const texture = energy < .22 ? 'open' : energy < .36 ? 'roll' : energy < .62 ? 'arp' : energy < .82 ? 'arpHarmony' : 'wide';
+    const texture = epic ? (energy < .52 ? 'pulse' : energy < .76 ? 'pulseChords' : 'full')
+      : energy < .22 ? 'open' : energy < .36 ? 'roll' : energy < .62 ? 'arp' : energy < .82 ? 'arpHarmony' : 'wide';
     // Harmonia: la de l'últim capítol (variada) o una de nova, sempre continuant des de l'acord anterior.
     const from = state.lastChord && state.lastChord.key.tonic === key.tonic && state.lastChord.key.mode === key.mode ? state.lastChord.degree : null;
     let degrees;
-    if (state.progression && from && r() < .7) degrees = varyProgression(r, key.mode, state.progression, from);
-    else degrees = progression(r, key.mode, from);
-    const chords = degrees.map(d => makeChord(key, d, r));
+    if (state.progression && from && r() < .7) degrees = varyProgression(r, key.mode, state.progression, from, moveTable);
+    else degrees = progression(r, key.mode, from, moveTable);
+    const chords = degrees.map(d => makeChord(key, d, r, null, chordTable));
     // L'últim fragment del capítol acaba a la dominant de la tonalitat nova (primer suspesa i després resolta).
     const modulating = state.chapterLeft <= 1;
-    const upcoming = modulating ? nextKey(r, key) : null;
+    const upcoming = modulating ? nextKey(r, key, epic) : null;
     const halves = chords.map(c => [c]);
     if (upcoming) {
       const dom = pc(upcoming.tonic + 7);
-      halves[BARS - 1] = [{ degree: 'V', root: dom, tones: SUS4, quality: 'sus4', key: upcoming }, { degree: 'V', root: dom, tones: upcoming.mode === 'major' ? [0, 4, 7, 14] : [0, 4, 7, 10], quality: upcoming.mode === 'major' ? 'add9' : '7', key: upcoming }];
+      halves[BARS - 1] = epic
+        ? [{ degree: 'V', root: dom, tones: SUS4T, quality: 'sus4', key: upcoming }, { degree: 'V', root: dom, tones: TRIAD, quality: '', key: upcoming }]
+        : [{ degree: 'V', root: dom, tones: SUS4, quality: 'sus4', key: upcoming }, { degree: 'V', root: dom, tones: upcoming.mode === 'major' ? [0, 4, 7, 14] : [0, 4, 7, 10], quality: upcoming.mode === 'major' ? 'add9' : '7', key: upcoming }];
     } else if (r() < .35) {
       // De tant en tant, el darrer compàs es parteix en dos acords (p. ex. ii–V).
-      const last = chords[BARS - 1], before = Object.keys(MOVES[key.mode]).filter(d => MOVES[key.mode][d][last.degree] && d !== last.degree);
-      if (before.length) halves[BARS - 1] = [makeChord(key, pick(r, before), r), last];
+      const last = chords[BARS - 1], before = Object.keys(moveTable[key.mode]).filter(d => moveTable[key.mode][d][last.degree] && d !== last.degree);
+      if (before.length) halves[BARS - 1] = [makeChord(key, pick(r, before), r, null, chordTable), last];
     }
+    // Èpic: la semicadència sovint fa la quarta suspesa que es resol (sus4 → acord).
+    if (epic && chords[3].tones === TRIAD && ['V', 'IV', 'bVII'].includes(chords[3].degree) && r() < .5) halves[3] = [{ ...chords[3], tones: SUS4T, quality: 'sus4' }, chords[3]];
     const bars = halves.map((list, bar) => list.map((chord, i) => ({ chord, start: bar * barBeats + i * barBeats / list.length, beats: barBeats / list.length })));
     const chordAt = beat => { const bar = bars[Math.min(BARS - 1, Math.floor(beat / barBeats))]; return (bar.find(h => beat >= h.start - 1e-6 && beat < h.start + h.beats - 1e-6) || bar[bar.length - 1]).chord; };
 
     // Motiu: el de l'anterior transformat (o un de nou en començar un capítol nou o canviar de compàs).
     let motif;
-    if (!state.motif || state.motif.meter !== meter) motif = newMotif(r, meter, calm);
-    else if (state.freshMotif && r() < .55) motif = newMotif(r, meter, calm);
-    else motif = mutateMotif(r, state.motif, calm);
+    if (!state.motif || state.motif.meter !== meter) motif = newMotif(r, meter, calm, cellTable);
+    else if (state.freshMotif && r() < .55) motif = newMotif(r, meter, calm, cellTable);
+    else motif = mutateMotif(r, state.motif, calm, cellTable);
 
     const { toMidi, toDeg } = scaleMap(key);
-    const register = clamp(Math.round(state.register + (energy - .5) * 6 + (r() - .5) * 3), 64, 74);
-    const low = Math.max(60, register - 8), high = register + 11;
+    const register = epic ? clamp(Math.round(state.register + (energy - .5) * 6 + (r() - .5) * 3), 66, 74)
+      : clamp(Math.round(state.register + (energy - .5) * 6 + (r() - .5) * 3), 64, 74);
+    const low = Math.max(epic ? 62 : 60, register - 8), high = register + (epic ? 10 : 11);
     const melody = [];
     let deg = toDeg(state.lastNote != null ? clamp(state.lastNote, low + 2, high - 2) : register);
     // Comença a prop de l'última nota (una mica cap al registre del fragment) i en una nota de l'acord.
@@ -261,9 +313,9 @@
     const startDeg = deg;
     const segments = [
       { bars: [0, 1], cells: motif.cells, steps: motif.steps, anchor: startDeg },
-      { bars: [2, 3], cells: [motif.cells[0], pick(r, CELLS[meter].half)], steps: motif.steps, anchor: startDeg + pick(r, [0, 0, 1, -1]), target: 'mid' },
+      { bars: [2, 3], cells: [motif.cells[0], pick(r, cellTable[meter].half)], steps: motif.steps, anchor: startDeg + pick(r, [0, 0, 1, -1]), target: 'mid' },
       { bars: [4, 5], cells: r() < .7 ? motif.cells : [motif.cells[1], motif.cells[0]], steps: r() < .3 ? motif.steps.map((s, i) => i ? -s : 0) : motif.steps, anchor: startDeg + pick(r, [2, 1, 3, -1, 2]) },
-      { bars: [6, 7], cells: [pick(r, CELLS[meter][calm ? 'calm' : 'flow']), pick(r, CELLS[meter].end)], steps: null, anchor: null, target: 'end' }
+      { bars: [6, 7], cells: [pick(r, cellTable[meter][calm ? 'calm' : 'flow']), pick(r, cellTable[meter].end)], steps: null, anchor: null, target: 'end' }
     ];
     if (interlude) segments[0].rest = segments[1].rest = true; // interludi: la mà esquerra sola, la melodia entra a la segona frase
     let prev = toMidi(startDeg), lastDir = 0;
@@ -291,7 +343,7 @@
         const onBeat = Math.abs(beat - Math.round(beat)) < 1e-6 && (Math.round(beat) % barBeats === 0 || (barBeats === 4 && Math.round(beat) % barBeats === 2));
         const isLast = finalBar && flat.slice(k + 1).every(x => x.d < 0);
         if (onBeat || dur >= 1.5 || isLast || harsh(midi, chord) && dur >= .75) midi = snapToChord(midi, chord, midi - prev);
-        if (Math.abs(midi - prev) > 9) { midi = snapToChord(midi + (midi > prev ? -12 : 12), chord, 0); }
+        if (Math.abs(midi - prev) > (epic ? 12 : 9)) { midi = snapToChord(midi + (midi > prev ? -12 : 12), chord, 0); }
         // Tres notes iguals seguides només si el motiu ho demana: si no, la nota de l'acord següent en la direcció del pas.
         const repeated = melody.length >= 2 && melody[melody.length - 1].note === prev && melody[melody.length - 2].note === prev;
         if (midi === prev && repeated) {
@@ -325,8 +377,23 @@
       const color = c.tones.includes(14) ? 14 : c.tones.includes(11) ? 11 : c.tones.includes(10) ? 10 : 12;
       const tones = [bass, bass + 7, bass + color, bass + 12 + third, bass + 19, bass + 24].filter(n => n <= 67);
       const start = half.start, beats = half.beats;
-      pedal.push(start);
+      if (!epic) pedal.push(start);
       const vel = (base, accent = 0) => clamp(Math.round(base + energy * 16 + accent + (r() - .5) * 8), 22, 96);
+      if (epic) {
+        // Pols de piano: l'octava del baix repetida a cada subdivisió (tresets, corxeres o semicorxeres), el
+        // baix a cada temps i, amb més energia, acords tancats al registre mitjà.
+        const sub = state.pulse === 'triplet' ? 1 / 3 : state.pulse === 'sixteenth' ? .25 : .5, count = Math.round(beats / sub);
+        const pcs = chordPcs(c), stab = [];
+        for (let n = 53; n <= 66 && stab.length < 3; n++) if (pcs.includes(pc(n)) && (!stab.length || n - stab[stab.length - 1] >= 3)) stab.push(n);
+        for (let i = 0; i < count; i++) {
+          const t = start + i * sub, onBeat = Math.abs(t - Math.round(t)) < 1e-6;
+          left.push({ beat: t, dur: sub * .85, note: bass + 12, velocity: vel(onBeat ? 42 : 33, i === 0 ? 6 : 0) });
+          if (onBeat || texture === 'full') left.push({ beat: t, dur: onBeat ? Math.min(1, beats) * .95 : sub * .85, note: bass, velocity: vel(onBeat ? 46 : 30, i === 0 ? 6 : 0) });
+          if (texture !== 'pulse' && (onBeat || texture === 'full' && Math.abs((t - start) % 1 - .5) < 1e-6))
+            for (const n of stab) left.push({ beat: t + .01, dur: (onBeat ? .45 : .3), note: n, velocity: vel(onBeat ? 34 : 28) });
+        }
+        continue;
+      }
       left.push({ beat: start, dur: beats, note: bass, velocity: vel(46, 6) });
       if (texture === 'open') {
         left.push({ beat: start, dur: beats, note: tones[1], velocity: vel(34) });
@@ -351,9 +418,17 @@
     const right = [];
     const shapeVel = beat => { const x = beat / total; return Math.sin(Math.PI * Math.min(1, x * 1.1)) * 10; };
     for (const n of melody) {
-      const velocity = clamp(Math.round(58 + energy * 20 + shapeVel(n.beat) + (n.strong ? 5 : 0) + (r() - .5) * 8), 30, 112);
+      const velocity = clamp(Math.round((epic ? 64 : 58) + energy * 20 + shapeVel(n.beat) + (n.strong ? 5 : 0) + (r() - .5) * 8), 30, 118);
       right.push({ beat: n.beat, dur: n.dur, note: n.note, velocity });
       const chord = chordAt(n.beat);
+      if (epic) {
+        if (texture !== 'pulse' && n.dur >= 1 && n.strong) {
+          const below = [3, 4, 5, 7, 8, 9].map(i => n.note - i).find(m => chordPcs(chord).includes(pc(m)) && m > 57);
+          if (below) right.push({ beat: n.beat + .01, dur: n.dur, note: below, velocity: velocity - 14 });
+        }
+        if (texture === 'full' && n.note - 12 > 57) right.push({ beat: n.beat, dur: n.dur, note: n.note - 12, velocity: velocity - 10 });
+        continue;
+      }
       if ((texture === 'arpHarmony' || texture === 'wide') && n.dur >= 1 && n.strong) {
         const below = [3, 4, 5, 7, 8, 9].map(i => n.note - i).find(m => chordPcs(chord).includes(pc(m)) && m > 55);
         if (below) right.push({ beat: n.beat + .02, dur: n.dur, note: below, velocity: velocity - 16 });
@@ -365,7 +440,19 @@
     if (state.pad || interlude) for (const bar of bars) for (const half of bar) {
       const c = half.chord, base = 48 + pc(c.root - 48);
       const third = c.tones.includes(4) ? 4 : c.tones.includes(3) ? 3 : 5;
-      for (const n of [base, base + 7, base + 12 + third]) pad.push({ beat: half.start, dur: half.beats, note: n, velocity: clamp(Math.round(40 + energy * 22), 30, 70) });
+      const voicing = epic ? [base, base + 7, base + 12 + third, base + 19] : [base, base + 7, base + 12 + third];
+      for (const n of voicing) pad.push({ beat: half.start, dur: half.beats, note: n, velocity: clamp(Math.round((epic ? 46 : 40) + energy * 22), 30, 76) });
+    }
+    // Èpic: el synth dobla la melodia quan l'energia puja, i la percussió marca el pols (bombo, timbales i plat).
+    const lead = epic && texture !== 'pulse' ? melody.map(n => ({ beat: n.beat, dur: n.dur, note: n.note, velocity: clamp(Math.round(62 + energy * 20), 50, 96) })) : [];
+    const drums = [];
+    if (epic && texture !== 'pulse' && !interlude) for (let bar = 0; bar < BARS; bar++) {
+      const b = bar * barBeats;
+      drums.push({ beat: b, dur: .25, note: 36, velocity: clamp(Math.round(78 + energy * 20), 60, 110) });
+      if (texture === 'full') drums.push({ beat: b + 2, dur: .25, note: 36, velocity: clamp(Math.round(62 + energy * 16), 50, 96) });
+      if (texture === 'full' && (bar === 0 || bar === 4)) drums.push({ beat: b, dur: 1, note: 49, velocity: bar === 0 ? 84 : 70 });
+      // Redoble de timbales al final de cada frase de quatre compassos.
+      if (bar % 4 === 3) [50, 48, 47, 45, 43, 41].slice(texture === 'full' ? 0 : 3).forEach((note, i, list) => drums.push({ beat: b + 4 - (list.length - i) * .25, dur: .25, note, velocity: clamp(60 + i * 8 + Math.round(energy * 12), 50, 112) }));
     }
 
     // ── Partitura en segons ──
@@ -380,7 +467,7 @@
         events.push({ type: 'on', channel, note: n.note, velocity: n.velocity, time: on }, { type: 'off', channel, note: n.note, time: off });
       }
     };
-    add(0, left, .008); add(0, right, .012); add(1, pad, 0);
+    add(0, left, epic ? .004 : .008); add(0, right, .012); add(1, pad, 0); add(2, lead, .006); add(9, drums, .003);
     // Pedal de sosteniment: s'aixeca just després de cada canvi d'acord i es torna a prémer (pedal sincopat).
     for (const beat of pedal) {
       const t = at(beat);
@@ -389,14 +476,20 @@
     }
     events.push({ type: 'cc', channel: 0, controller: 64, value: 0, time: seconds });
     events.sort((a, b) => a.time - b.time || (a.type === 'off' ? -1 : 0));
+    const channels = [
+      { channel: 0, bank: 2, program: 0, pan: 64, volume: 112, instrument: 'piano', reverb: epic ? 52 : 70 },
+      { channel: 1, bank: 0, program: 89, pan: 64, volume: Math.round((epic ? 56 : 50) + energy * 16), instrument: 'synthPad', reverb: 96 }
+    ];
+    if (lead.length) channels.push({ channel: 2, bank: 0, program: 81, pan: 70, volume: 84, instrument: 'synthLead', reverb: 100 });
+    if (drums.length) channels.push({ channel: 9, bank: 0, program: 0, pan: 64, volume: 100, instrument: 'drums', drums: true, reverb: 70 });
     const performance = {
       seconds,
-      channels: [
-        { channel: 0, bank: 2, program: 0, pan: 64, volume: 112, instrument: 'piano', reverb: 70 },
-        { channel: 1, bank: 0, program: 89, pan: 64, volume: Math.round(50 + energy * 16), instrument: 'synthPad', reverb: 96 }
-      ],
+      channels,
       events,
-      mix: { piano: { low: 3, mid: -1, high: -2, volume: 0 }, synthPad: { low: -2, mid: -2, high: -4, volume: -3 }, master: { low: 0, mid: 0, high: -1, volume: 8 } },
+      mix: epic
+        ? { piano: { low: 1, mid: 0, high: 1, volume: 0 }, synthPad: { low: -2, mid: -1, high: -3, volume: -1 }, synthLead: { low: -8, mid: -2, high: -9, volume: -1 },
+          drums: { low: 3, mid: -3, high: -5, volume: -5 }, master: { low: 0, mid: 0, high: 0, volume: 2 } }
+        : { piano: { low: 3, mid: -1, high: -2, volume: 0 }, synthPad: { low: -2, mid: -2, high: -4, volume: -3 }, master: { low: 0, mid: 0, high: -1, volume: 8 } },
       baseVolume: {}
     };
 
@@ -404,8 +497,8 @@
     const lastMelody = melody[melody.length - 1];
     const lastHalf = bars[BARS - 1][bars[BARS - 1].length - 1];
     const info = {
-      index, chapter: state.chapter, key: keyName(key), nextKey: upcoming ? keyName(upcoming) : null, bpm, meter, energy: Math.round(energy * 100) / 100,
-      texture: interlude ? 'Interludi' : TEXTURES[texture], pad: !!pad.length, seconds,
+      index, genre: (GENRES[state.genre] || GENRE).name, chapter: state.chapter, key: keyName(key), nextKey: upcoming ? keyName(upcoming) : null, bpm, meter, energy: Math.round(energy * 100) / 100,
+      texture: interlude ? (epic ? 'Pausa: el pols sol' : 'Interludi') : (epic ? EPIC_TEXTURES : TEXTURES)[texture], pad: !!pad.length, lead: !!lead.length, drums: !!drums.length, seconds,
       chords: bars.flatMap(bar => bar.map(h => ({ time: h.start * spb, label: chordLabel(h.chord) }))),
       melody: melody.map(n => ({ time: n.beat * spb, dur: n.dur * spb, note: n.note })),
       notes: [...left, ...right].map(n => ({ time: n.beat * spb, dur: n.dur * spb, note: n.note })).sort((a, b) => a.time - b.time),
@@ -415,7 +508,7 @@
     state.motif = motif; state.freshMotif = false;
     state.lastNote = lastMelody ? lastMelody.note : state.lastNote;
     state.bass = bass;
-    state.register = clamp(Math.round(register * .7 + 67 * .3), 64, 72);
+    state.register = epic ? clamp(Math.round(register * .7 + 70 * .3), 66, 75) : clamp(Math.round(register * .7 + 67 * .3), 64, 72);
     state.progression = degrees;
     state.lastChord = lastHalf.chord;
     state.chapterLeft--;
@@ -423,44 +516,104 @@
       // Capítol nou: tonalitat nova (el primer acord serà la tònica), de vegades amb un altre compàs i tempo.
       state.key = upcoming; state.chapter++; state.chapterLeft = 3 + Math.floor(r() * 4);
       state.progression = null; state.freshMotif = true;
-      state.lastChord = { degree: upcoming.mode === 'major' ? 'V' : 'v', key: upcoming, root: pc(upcoming.tonic + 7), tones: SUS4 };
+      state.lastChord = { degree: upcoming.mode === 'major' ? 'V' : 'v', key: upcoming, root: pc(upcoming.tonic + 7), tones: epic ? TRIAD : SUS4 };
+      if (epic) {
+        // Cada capítol una mica més ràpid (amb algun respir), i de tant en tant un altre pols.
+        state.bpm = clamp(state.bpm + pick(r, [2, 3, 4, -3, 0]), 84, 112);
+        if (state.bpm >= 110 && r() < .5) state.bpm = 92;
+        if (r() < .35) state.pulse = pick(r, ['triplet', 'eighth', 'sixteenth'].filter(p => p !== state.pulse));
+      } else {
       if (r() < .2) state.meter = state.meter === 4 ? 3 : 4;
       state.bpm = clamp(state.bpm + pick(r, [-3, -2, 2, 3, 0]), 58, 78);
       if (r() < .35) state.pad = !state.pad;
+      }
       state.wave = clamp(state.wave + (r() - .5) * 3, 7, 14);
     }
     return { performance, info };
   }
 
   // ── Reproductor (navegador) ──────────────────────────────────────────
-  // Encadena els fragments al rellotge d'un AudioContext: sempre n'hi ha un parell preparats per endavant.
-  function createPlayer({ render, rate = 44100, ahead = 50, onChange = () => {}, onError = () => {} }) {
-    let ctx = null, out = null, state = null, session = 0, timer = null, busy = false, failures = 0;
-    let nextStart = null, fragments = [], status = { stage: 'idle', value: 0 }, paused = false, underruns = 0, origin = null, halted = false;
-    const now = () => ctx ? ctx.currentTime : 0;
-    function report(stage, value = 0) { status = { stage, value }; onChange(); }
+  // Els fragments se sumen en una sola ona contínua (la cua de cada un, damunt de l'inici del següent) i sonen
+  // per un element <audio>, com qualsevol ràdio: així el mòbil els deixa sonar amb la pantalla apagada.
+  //  · «stream»: l'ona es codifica en MP3 en un worker i s'afegeix a una MediaSource (sense cap tall).
+  //  · «chunks» (si el navegador no té MediaSource per a MP3): cada fragment és un WAV i es posen l'un rere l'altre.
+  // Sempre n'hi ha un parell de compostos per endavant; la generació la mouen un temporitzador i els
+  // «timeupdate» de l'àudio (que continuen arribant amb la pantalla apagada).
+  const softClip = x => { const a = Math.abs(x); return a < .9 ? x : Math.sign(x) * (.9 + .1 * Math.tanh((a - .9) / .1)); };
+  function createPlayer({ render, media, encoderUrl, wav, rate = 44100, ahead = 70, kbps = 160, onChange = () => {}, onError = () => {} }) {
+    const MSE = typeof window !== 'undefined' ? window.ManagedMediaSource || window.MediaSource : null;
+    const streamable = () => !!(MSE?.isTypeSupported?.('audio/mpeg') && typeof Worker !== 'undefined' && encoderUrl);
+    let session = 0, state = null, genre = 'relax', busy = false, failures = 0, halted = false, timer = null, paused = false, underruns = 0;
+    let mode = null, carry = null, produced = 0, fragments = [], status = { stage: 'idle', value: 0 };
+    let source = null, buffer = null, pending = [], encoder = null, serial = 0, objectUrl = null, forceChunks = false;
+    const waits = new Map();
+    let chunks = [], chunk = null, clockEnd = 0, silence = null;
+    const report = (stage, value = 0) => { status = { stage, value }; onChange(); };
+    const streamTime = () => mode === 'stream' ? media.currentTime || 0 : chunk ? chunk.start + (media.currentTime || 0) : clockEnd;
+    // Un instant de silenci per desbloquejar l'element dins del toc (iOS no deixa sonar res més tard si no).
+    const unlock = () => {
+      if (!silence && wav) silence = URL.createObjectURL(new Blob([wav([new Float32Array(2205), new Float32Array(2205)], 44100)], { type: 'audio/wav' }));
+      if (silence) { media.src = silence; media.play().catch(() => {}); }
+    };
+    function encode(left, right) {
+      const id = ++serial;
+      return new Promise((resolve, reject) => { waits.set(id, { resolve, reject }); encoder.postMessage({ type: 'encode', id, left, right }, [left.buffer, right.buffer]); });
+    }
+    function pump() {
+      if (!buffer || buffer.updating || mode !== 'stream') return;
+      if (pending.length) { try { buffer.appendBuffer(pending.shift()); } catch (error) { fallback(error); } return; }
+      // L'àudio que ja ha sonat fa més d'un minut es treu de la memòria.
+      const t = media.currentTime || 0;
+      if (buffer.buffered.length && t - buffer.buffered.start(0) > 90) { try { buffer.remove(0, t - 45); } catch {} }
+    }
+    function playNextChunk() {
+      if (chunk) { URL.revokeObjectURL(chunk.url); clockEnd = chunk.start + chunk.seconds; }
+      chunk = chunks.shift() || null;
+      if (!chunk) { if (fragments.length) underruns++; onChange(); return; }
+      media.src = chunk.url;
+      if (!paused) media.play().catch(() => {});
+      onChange();
+    }
+    media.addEventListener('ended', () => { if (mode === 'chunks' && session) { playNextChunk(); step(session); } });
+    media.addEventListener('timeupdate', () => { if (mode && state) step(session); });
+    media.addEventListener('waiting', () => { if (mode === 'stream' && fragments.length && !paused) { underruns++; onChange(); } });
+    media.addEventListener('error', () => { if (mode === 'stream' && media.error) fallback(media.error); });
+    for (const type of ['play', 'pause', 'playing']) media.addEventListener(type, () => onChange());
+    // Si MediaSource o el codificador fallen, es torna a començar encadenant WAV.
+    function fallback(error) {
+      if (mode !== 'stream' || forceChunks) return;
+      console.warn('Piano: es passa a fragments WAV', error);
+      forceChunks = true;
+      const seed = (state?.seed ?? 1) + 1;
+      start(seed, genre, true);
+    }
     async function step(mine) {
-      if (busy || halted || mine !== session || !ctx) return;
-      const queued = nextStart == null ? 0 : nextStart - now();
-      if (nextStart != null && queued > ahead) return;
+      if (busy || halted || mine !== session || !state || (mode === 'stream' && !buffer)) return;
+      if (produced / rate - streamTime() > ahead) return;
       busy = mine;
       try {
         const { performance, info } = composeFragment(state);
         report(fragments.length ? 'next' : 'loading', 0);
         const channels = await render({ importedPerformance: performance }, rate, { onProgress: p => { if (mine === session) report(p?.stage === 'loading' ? 'bank' : fragments.length ? 'next' : 'loading', p?.value ?? null); } });
-        if (mine !== session || !ctx) return;
-        const buffer = ctx.createBuffer(2, channels[0].length, rate);
-        buffer.copyToChannel(channels[0], 0); buffer.copyToChannel(channels[1], 1);
-        const source = ctx.createBufferSource(); source.buffer = buffer; source.connect(out);
-        // Si la generació no ha arribat a temps, el fragment comença ara (amb un petit silenci).
-        if (nextStart == null || nextStart < now() + .08) { if (nextStart != null) underruns++; nextStart = now() + .12; }
-        const start = nextStart;
-        if (origin == null) origin = start;
-        source.start(start);
-        const entry = { start, end: start + info.seconds, info, source };
-        source.onended = () => { fragments = fragments.filter(f => f !== entry); onChange(); };
+        if (mine !== session) return;
+        const [left, right] = channels, body = Math.min(left.length, Math.round(info.seconds * rate));
+        if (carry) for (let i = 0; i < carry[0].length && i < left.length; i++) { left[i] += carry[0][i]; right[i] += carry[1][i]; }
+        const outL = left.slice(0, body), outR = right.slice(0, body);
+        for (let i = 0; i < body; i++) { outL[i] = softClip(outL[i]); outR[i] = softClip(outR[i]); }
+        carry = [left.slice(body), right.slice(body)];
+        const entry = { start: produced / rate, end: (produced + body) / rate, info };
+        produced += body;
+        if (mode === 'stream') {
+          const bytes = await encode(outL, outR);
+          if (mine !== session) return;
+          if (bytes.length) { pending.push(bytes); pump(); }
+        } else {
+          chunks.push({ url: URL.createObjectURL(new Blob([wav([outL, outR], rate)], { type: 'audio/wav' })), start: entry.start, seconds: body / rate });
+          if (!chunk || chunk.url === silence) playNextChunk();
+        }
         fragments.push(entry);
-        nextStart = start + info.seconds;
+        const t = streamTime();
+        fragments = fragments.filter(f => f.end > t - 5);
         failures = 0;
         report('ready', 1);
       } catch (error) {
@@ -470,44 +623,74 @@
       } finally { if (busy === mine) busy = false; }
       if (mine === session && !halted) setTimeout(() => step(mine), 50);
     }
+    // S'ha de cridar dins d'un toc (el navegador només deixa engegar el so així).
+    function start(seed, kind = genre, keepFallback = false) {
+      stop(keepFallback);
+      genre = GENRES[kind] ? kind : 'relax';
+      state = createState(seed, genre);
+      const mine = ++session;
+      mode = !forceChunks && streamable() ? 'stream' : 'chunks';
+      if (mode === 'stream') {
+        source = new MSE();
+        if (window.ManagedMediaSource && MSE === window.ManagedMediaSource) media.disableRemotePlayback = true;
+        objectUrl = URL.createObjectURL(source);
+        media.src = objectUrl;
+        source.addEventListener('sourceopen', () => {
+          if (mine !== session) return;
+          try { buffer = source.addSourceBuffer('audio/mpeg'); buffer.mode = 'sequence'; }
+          catch (error) { fallback(error); return; }
+          buffer.addEventListener('updateend', pump);
+          step(mine);
+        }, { once: true });
+        encoder = new Worker(encoderUrl);
+        encoder.onmessage = ({ data }) => {
+          const wait = waits.get(data.id); if (!wait) return;
+          waits.delete(data.id);
+          if (data.type === 'error') wait.reject(new Error(data.message)); else wait.resolve(data.bytes);
+        };
+        encoder.onerror = event => { event.preventDefault?.(); for (const wait of waits.values()) wait.reject(new Error('codificador')); waits.clear(); fallback(new Error('No s’ha pogut iniciar el codificador MP3')); };
+        encoder.postMessage({ type: 'init', rate, kbps });
+        media.play().catch(() => {});
+      } else unlock();
+      report('loading', 0);
+      timer = setInterval(() => step(mine), 1000);
+      if (mode === 'chunks') step(mine);
+    }
+    function stop(keepFallback = false) {
+      session++; clearInterval(timer); timer = null;
+      if (!keepFallback) forceChunks = false;
+      media.pause(); media.removeAttribute('src'); media.load();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      for (const c of [chunk, ...chunks]) if (c && c.url !== silence) URL.revokeObjectURL(c.url);
+      encoder?.terminate();
+      for (const wait of waits.values()) wait.reject(new Error('aturat'));
+      waits.clear();
+      source = null; buffer = null; pending = []; encoder = null; objectUrl = null; chunks = []; chunk = null; clockEnd = 0;
+      fragments = []; produced = 0; carry = null; busy = false; failures = 0; halted = false; paused = false; underruns = 0;
+      mode = null; state = null;
+      status = { stage: 'idle', value: 0 };
+    }
     return {
-      // S'ha de cridar dins d'un toc (el navegador només deixa engegar el so així).
-      start(seed) {
-        this.stop();
-        const Context = window.AudioContext || window.webkitAudioContext;
-        ctx = new Context({ latencyHint: 'playback' });
-        out = ctx.createGain(); out.gain.value = 1; out.connect(ctx.destination);
-        ctx.resume?.().catch(() => {});
-        state = createState(seed); paused = false; failures = 0; underruns = 0; nextStart = null; fragments = []; origin = null; halted = false;
-        const mine = ++session;
-        report('loading', 0);
-        timer = setInterval(() => step(mine), 1000);
-        step(mine);
-      },
-      stop() {
-        session++; clearInterval(timer); timer = null;
-        for (const f of fragments) { try { f.source.stop(); } catch {} }
-        fragments = []; nextStart = null; busy = false;
-        if (ctx) { const old = ctx; ctx = null; out = null; old.close?.().catch(() => {}); }
-        status = { stage: 'idle', value: 0 };
-      },
-      retry() { if (!ctx) return; failures = 0; halted = false; report(fragments.length ? 'next' : 'loading', 0); step(session); },
-      pause() { if (!ctx) return; paused = true; ctx.suspend?.(); onChange(); },
-      resume() { if (!ctx) return; paused = false; ctx.resume?.().catch(() => {}); onChange(); },
-      // Torna a engegar el so si el navegador l'ha aturat pel seu compte (p. ex. en tornar a la pàgina).
-      wake() { if (ctx && !paused && ctx.state !== 'running') ctx.resume?.().catch(() => {}); },
+      start: (seed, kind) => start(seed, kind),
+      stop: () => stop(),
+      retry() { if (!state) return; failures = 0; halted = false; report(fragments.length ? 'next' : 'loading', 0); step(session); },
+      pause() { if (!state) return; paused = true; media.pause(); onChange(); },
+      resume() { if (!state) return; paused = false; media.play().catch(() => {}); onChange(); },
+      // Torna a engegar el so si el sistema l'ha aturat pel seu compte (una trucada, una altra app…).
+      wake() { if (state && !paused && media.paused && (mode === 'stream' || chunk)) media.play().catch(() => {}); step(session); },
       get state() {
-        const t = now();
+        const t = streamTime();
         const current = fragments.find(f => t >= f.start && t < f.end) || null;
+        const playing = !!current && !media.paused && (mode === 'stream' || !!chunk);
         return {
-          active: !!ctx, paused, status, time: t, underruns, running: ctx?.state === 'running', elapsed: origin == null ? 0 : Math.max(0, t - origin),
+          active: !!state, mode, genre, paused, playing, status, time: t, elapsed: t, underruns,
           current: current && { ...current.info, offset: t - current.start },
           ready: fragments.filter(f => f.start > t).length,
-          started: fragments.length ? Math.min(...fragments.map(f => f.start)) : null
+          ahead: Math.max(0, produced / rate - t)
         };
       }
     };
   }
 
-  return { GENRE, BARS, NAMES, createState, composeFragment, createPlayer, keyName };
+  return { GENRE, GENRES, BARS, NAMES, createState, composeFragment, createPlayer, keyName };
 });
