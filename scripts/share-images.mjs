@@ -15,6 +15,8 @@ const LOOKS = {
     art: 'repeating-linear-gradient(-58deg, #ffe600 0 24px, transparent 24px 66px)' },
   mix: { bg: '#ffe600', ink: '#14030b', accent: '#ff2e88', on: '#ffffff',
     art: 'conic-gradient(#14030b 25%, transparent 0 50%, #14030b 0 75%, transparent 0) 0 0 / 60px 60px, linear-gradient(115deg, transparent 55%, #ff2e88 55%)' },
+  piano: { bg: '#2f2a6b', ink: '#ffffff', accent: '#b8a8ff', on: '#15123a', shadow: '5px 5px 0 #15123a',
+    art: 'repeating-linear-gradient(90deg, transparent 0 31px, #15123a 31px 58px, transparent 58px 76px, #15123a 76px 103px, transparent 103px 166px, #15123a 166px 193px, transparent 193px 211px, #15123a 211px 238px, transparent 238px 256px, #15123a 256px 283px, transparent 283px 315px) 0 0 / 315px 56% repeat-x, repeating-linear-gradient(90deg, #f4f1ff 0 42px, transparent 42px 45px) 0 0 / 315px 100%' },
   batucada: { bg: '#12a150', ink: '#ffffff', accent: '#ffd400', on: '#0a3d22', shadow: '5px 5px 0 #0a3d22',
     art: 'radial-gradient(circle, #ffd400 0 14px, transparent 15px 23px, #ffd400 24px 27px, transparent 28px) 0 0 / 72px 72px' }
 };
@@ -57,7 +59,9 @@ const browser = await chromium.launch();
 const tab = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
 const images = [{ file: 'radio-spam.jpg', kicker: 'Cançons acabades de fer', name: 'Escolta!', station: null },
   ...SHARE_PAGES.map(p => ({ file: p.image, kicker: p.station === 'batucada' && p.path !== 'batucada/' ? 'Escolta · Batucada' : 'Escolta', name: p.label, sub: p.sub, station: p.station }))];
-for (const image of images) {
+// ONLY=piano.jpg,ska.jpg: només aquestes imatges (les altres es deixen com són).
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+for (const image of images.filter(image => !only || only.includes(image.file))) {
   await tab.setContent(page(image), { waitUntil: 'networkidle' });
   await tab.evaluate(async () => {
     await document.fonts.ready;

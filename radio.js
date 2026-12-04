@@ -53,11 +53,12 @@
   const REPLAY_CHANCE = .3, REPLAY_EVERY = 3, REPLAY_MEMORY = 5;
   // «mix»: emissora Ska-Punk, que barreja cançons de totes dues.
   // «batucada»: només percussió (kit de batucada), amb la forma i el tempo de cada ritme.
-  const STATIONS = { ska: 'Ska', punk: 'Punk', mix: 'Ska-Punk', batucada: 'Batucada' };
+  // «piano»: una sola peça de piano (Relax-New Age) que no s'acaba mai; es compon i es grava fragment a fragment (piano-newage.js).
+  const STATIONS = { ska: 'Ska', punk: 'Punk', mix: 'Ska-Punk', batucada: 'Batucada', piano: 'Piano' };
   const inStation = style => station === 'mix' ? style === 'ska' || style === 'punk' : style === station;
   // Adreça de cada emissora (?emissora=batucada) i, a la Batucada, de l'estil triat (&estil=percudium):
   // es pot compartir l'emissora; cadascú hi sentirà les seves cançons, compostes al seu dispositiu.
-  const STATION_SLUGS = { ska: 'ska', punk: 'punk', mix: 'ska-punk', batucada: 'batucada' };
+  const STATION_SLUGS = { ska: 'ska', punk: 'punk', mix: 'ska-punk', batucada: 'batucada', piano: 'piano' };
   const STYLE_SLUGS = { samba: 'samba', reggae: 'samba-reggae', ijexa: 'ijexa', percudium: 'percudium', maracatu: 'maracatu', baiao: 'baiao', funk: 'samba-funk' };
   const fromSlug = (map, slug) => Object.keys(map).find(key => map[key] === String(slug || '').toLowerCase()) || null;
   // Emissora a què pertany una cançó (les de batucada són d'estil ska però només hi sona la batucada).
@@ -475,7 +476,7 @@
   // Manté sempre cançons a punt. Si una falla, en prova una altra; si falla tres vegades, ho torna
   // a provar sol al cap d'una estona (amb la pantalla apagada ningú pot prémer «Torna-ho a provar»).
   async function fill(mine) {
-    if (filling) return;
+    if (filling || station === 'piano') return;
     filling = true;
     let fatal = null;
     try {
@@ -550,6 +551,8 @@
   }
   function chooseStation(style, firstTrack = null) {
     if (!STATIONS[style]) return;
+    if (style === 'piano') { startPiano(); return; }
+    if (station === 'piano') stopPiano();
     referenceAudio?.pause(); referenceScoreAudio?.pause();
     cancelHistoryPlayback();
     studio.stop();
@@ -611,7 +614,8 @@
     for (const track of [current, ...queue]) if (track) URL.revokeObjectURL(track.url);
     current = null; queue = []; prep = null;
   }
-  function leaveStation() {
+  function leaveStation(home = true) {
+    if (station === 'piano') stopPiano();
     generationController?.abort();
     parked?.controller.abort(); parked = null;
     cancelHistoryPlayback();
@@ -619,7 +623,9 @@
     session++; station = null; openingChoice = null; waiting = false; onTrack = false;
     clearTimeout(retryTimer); releaseLock?.(); releaseLock = null;
     audio.pause(); audio.removeAttribute('src'); audio.load();
-    dropTracks(); showScreen('home');
+    dropTracks();
+    if (!home) return;
+    showScreen('home');
     showAddress(false);
     if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; } catch {} }
   }
@@ -646,7 +652,11 @@
     } catch {}
   }
   if ('mediaSession' in navigator) {
-    const handlers = { play: () => { if (audio.paused) togglePlay(); }, pause: () => { if (!audio.paused) togglePlay(); }, nexttrack: skip };
+    const handlers = {
+      play: () => { if (station === 'piano') pianoPlayer?.resume(); else if (audio.paused) togglePlay(); },
+      pause: () => { if (station === 'piano') pianoPlayer?.pause(); else if (!audio.paused) togglePlay(); },
+      nexttrack: () => { if (station !== 'piano') skip(); }
+    };
     for (const [action, handler] of Object.entries(handlers)) { try { navigator.mediaSession.setActionHandler(action, handler); } catch {} }
   }
 
@@ -870,16 +880,109 @@
     }));
   }
 
+  // ── Emissora Piano: Relax-New Age, una sola peça infinita ─────────────
+  // No passa per la cua de cançons ni per l'historial: piano-newage.js compon un fragment de 8 compassos rere
+  // l'altre (sempre n'hi ha un parell a punt) i els encadena al rellotge d'un AudioContext, sense silencis.
+  const pianoNewAge = window.PianoNewAge;
+  let pianoPlayer = null, pianoFrame = 0, pianoKeys = null;
+  function startPiano() {
+    if (!pianoNewAge) { toast('No s’ha pogut carregar el piano.'); return; }
+    if (station) leaveStation(false);
+    referenceAudio?.pause(); referenceScoreAudio?.pause();
+    cancelHistoryPlayback();
+    studio.stop();
+    audio.pause(); audio.removeAttribute('src'); audio.load(); onTrack = false; waiting = false;
+    session++; station = 'piano'; failures = 0;
+    if (navigator.locks?.request && !releaseLock) navigator.locks.request('radiospam-on-air', () => new Promise(resolve => { releaseLock = resolve; })).catch(() => {});
+    pianoPlayer ||= pianoNewAge.createPlayer({
+      render: (spec, rate, options) => sampleAudio.render(spec, rate, options), rate: RATE, onChange: () => renderPiano(),
+      onError: error => toast(`El piano s’ha encallat: ${reasonOf(error)}`)
+    });
+    pianoPlayer.start(); // dins del toc: el navegador deixa engegar el so
+    $('radio-invite').hidden = true;
+    showAddress(true);
+    showScreen('piano'); buildPianoKeys(); renderPiano();
+    if ('mediaSession' in navigator) {
+      try { if (window.MediaMetadata) navigator.mediaSession.metadata = new window.MediaMetadata({ title: pianoNewAge.GENRE.name, artist: 'Radio Spam · Piano', album: 'Emissora Piano' }); } catch {}
+    }
+    cancelAnimationFrame(pianoFrame); pianoFrame = requestAnimationFrame(pianoTick);
+  }
+  function stopPiano() {
+    pianoPlayer?.stop(); cancelAnimationFrame(pianoFrame);
+    $('radio-piano').classList.remove('is-playing');
+  }
+  function togglePiano() {
+    const state = pianoPlayer?.state;
+    if (!state?.active || !state.current) return;
+    if (state.paused) pianoPlayer.resume(); else pianoPlayer.pause();
+  }
+  // Teclat de cinc octaves (Do2–Do7): s'hi encenen les notes que sonen (la melodia, d'un altre color).
+  function buildPianoKeys() {
+    if (pianoKeys) return;
+    const box = $('piano-keys'), white = [0, 2, 4, 5, 7, 9, 11], whites = 36;
+    pianoKeys = new Map(); let w = 0;
+    for (let note = 36; note <= 96; note++) {
+      const key = document.createElement('i'), isWhite = white.includes(note % 12);
+      key.className = isWhite ? 'white' : 'black';
+      if (isWhite) { key.style.left = `${(w / whites) * 100}%`; w++; } else key.style.left = `${(w / whites) * 100}%`;
+      box.append(key); pianoKeys.set(note, key);
+    }
+  }
+  function pianoTick() {
+    if (station !== 'piano') return;
+    const state = pianoPlayer?.state, cur = state?.current;
+    if (cur) {
+      const t = cur.offset;
+      const chord = [...cur.chords].reverse().find(c => c.time <= t + .02);
+      $('piano-chord').textContent = chord ? chord.label : '';
+      $('piano-time').textContent = clock(Math.max(0, state.elapsed));
+      const melody = new Set(cur.melody.filter(n => n.time <= t && t < n.time + Math.min(n.dur, 2.4)).map(n => n.note));
+      const sounding = new Set(cur.notes.filter(n => n.time <= t && t < n.time + Math.min(n.dur, 2.4)).map(n => n.note));
+      for (const [note, key] of pianoKeys || []) { key.classList.toggle('mel', melody.has(note)); key.classList.toggle('on', !melody.has(note) && sounding.has(note)); }
+    }
+    pianoFrame = requestAnimationFrame(pianoTick);
+  }
+  function renderPiano() {
+    if (station !== 'piano' || !pianoPlayer) return;
+    const state = pianoPlayer.state, cur = state.current, status = state.status;
+    const section = $('radio-piano'), failed = status.stage === 'error';
+    section.classList.toggle('is-waiting', !cur);
+    section.classList.toggle('is-playing', !!cur && !state.paused);
+    const percent = status.value == null ? null : Math.round(status.value * 100);
+    $('piano-loading-title').textContent = failed ? 'El piano s’ha encallat' : 'Obrint el piano…';
+    $('piano-loading-detail').textContent = failed ? 'No s’ha pogut gravar el fragment. Torna-ho a provar.'
+      : status.stage === 'bank' ? `Baixant el piano${percent == null ? '…' : ` · ${percent} %`}` : 'Component els primers compassos…';
+    $('piano-loading-bar').style.width = `${status.stage === 'bank' ? percent ?? 0 : 0}%`;
+    $('piano-loading-bar').parentElement.classList.toggle('unknown', status.stage !== 'bank' && !failed);
+    $('piano-retry').hidden = !failed;
+    const play = $('piano-play');
+    play.disabled = !cur;
+    play.querySelector('span').textContent = state.paused ? '▶' : '❚❚';
+    play.setAttribute('aria-label', state.paused ? 'Reprodueix' : 'Pausa');
+    if (cur) {
+      $('piano-meta').textContent = `${cur.key} · ${cur.bpm} BPM · ${cur.meter}/4 · Capítol ${cur.chapter} · Fragment ${cur.index + 1}`;
+      $('piano-section').textContent = `${cur.texture}${cur.pad ? ' · amb pad' : ''}${cur.nextKey ? ` · modula cap a ${cur.nextKey}` : ''}`;
+    }
+    $('piano-ahead').textContent = state.ready ? `${state.ready} fragment${state.ready > 1 ? 's' : ''} a punt` : '';
+    $('piano-next').textContent = !cur ? '' : failed ? 'No s’ha pogut compondre el fragment següent.'
+      : status.stage === 'next' || status.stage === 'bank' ? 'Component el fragment següent mentre sona aquest…'
+      : state.ready ? 'La melodia continua: el fragment següent ja és a punt.' : '';
+    if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = cur ? (state.paused ? 'paused' : 'playing') : 'none'; } catch {} }
+  }
+  $('piano-play').addEventListener('click', togglePiano);
+  $('piano-retry').addEventListener('click', () => pianoPlayer?.retry());
+
   // ── Pantalles ────────────────────────────────────────────────────────
   let historyOpen = false, filter = 'all';
   function showScreen(name) {
     $('radio-home').hidden = name !== 'home'; $('radio-player').hidden = name !== 'player'; $('radio-batucada').hidden = name !== 'batucada';
     $('radio-melody').hidden = name !== 'melody';
+    $('radio-piano').hidden = name !== 'piano';
     if (name !== 'melody') closeMelodyTest();
     $('radio-back').hidden = name === 'home';
     if (name !== 'batucada') stopPreview?.();
     $('radio-back').setAttribute('aria-label', station ? 'Canvia d’emissora' : 'Torna a les emissores');
-    $('radio').dataset.station = name === 'player' ? station || (current ? styleOf(current.song) : '') : '';
+    $('radio').dataset.station = name === 'player' ? station || (current ? styleOf(current.song) : '') : name === 'piano' ? 'piano' : '';
   }
   function setPrep(value) { prep = value; renderPrep(); }
   function prepText() {
@@ -1849,12 +1952,14 @@
   $('radio-export-all').addEventListener('click', () => exportHistory(true));
   document.addEventListener('keydown', event => {
     if (!root.classList.contains('radio-on') || /^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(event.target.tagName)) return;
-    if (event.key === ' ' && current) { event.preventDefault(); togglePlay(); }
+    if (event.key === ' ' && station === 'piano') { event.preventDefault(); togglePiano(); }
+    else if (event.key === ' ' && current) { event.preventDefault(); togglePlay(); }
     else if (event.key === 'Escape' && historyOpen) openHistory(false);
   });
   // En tornar a la pàgina, es reprèn el que el navegador hagi aturat pel seu compte.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !station) return;
+    if (station === 'piano') { pianoPlayer?.wake(); renderPiano(); return; }
     if (waiting && audio.paused) playSilence();
     else if (onTrack && audio.paused && !userPaused && !audio.ended) audio.play().catch(() => { needsTap = true; renderPlayer(); });
     renderPlayer();
@@ -1863,6 +1968,6 @@
   $('radio-history-count').textContent = readHistory().length + readMelodyTests().length + 1;
   if (root.classList.contains('radio-on')) $('theme-color').content = '#0c0b12';
   showScreen('home');
-  window.RadioSpam = { get state() { return { station, waiting, filling, current: current && { id: current.id, title: current.song.title, seconds: current.seconds, replay: current.replay }, queued: queue.length, singing: parked && { title: parked.title, progress: parked.progress }, takes: savedTakes.size, repertoire: likedSung(), upcoming: queue[0] && { id: queue[0].id, title: queue[0].song.title }, prep }; } };
+  window.RadioSpam = { get state() { return { station, piano: pianoPlayer?.state || null, waiting, filling, current: current && { id: current.id, title: current.song.title, seconds: current.seconds, replay: current.replay }, queued: queue.length, singing: parked && { title: parked.title, progress: parked.progress }, takes: savedTakes.size, repertoire: likedSung(), upcoming: queue[0] && { id: queue[0].id, title: queue[0].song.title }, prep }; } };
 })();
 

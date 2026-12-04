@@ -26,6 +26,8 @@ html:not(.radio-on) .radio { display: none; }
 .radio[data-station="mix"] .disc-label { font-size: calc(var(--size) * .052); }
 .radio[data-station="batucada"] { --st: #12a150; --st-text: #ffffff; --st-2: #ffd400; }
 .radio[data-station="batucada"] .disc-label { font-size: calc(var(--size) * .046); }
+.radio[data-station="piano"] { --st: #b8a8ff; --st-text: #15123a; --st-2: #ffc4ea; }
+.radio[data-station="piano"] .disc-label { font-size: calc(var(--size) * .07); }
 .radio button { font: inherit; color: inherit; touch-action: manipulation; }
 .radio :focus-visible { outline: 3px solid var(--st-2); outline-offset: 2px; }
 
@@ -111,6 +113,27 @@ html:not(.radio-on) .radio { display: none; }
   -webkit-mask-image: linear-gradient(200deg, #000 14%, transparent 52%); mask-image: linear-gradient(200deg, #000 14%, transparent 52%); }
 .radio-station.batucada .station-name { font-size: clamp(34px, 11vw, 60px); text-shadow: 3px 3px 0 #0a3d22; }
 .radio-station.batucada .station-go { background: #ffd400; color: #0a3d22; }
+/* Piano: tecles blanques i negres sobre indi. */
+.radio-station.piano { background: #2f2a6b; color: #fff; }
+.radio-station.piano .station-art {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 21px, #15123a 21px 39px, transparent 39px 51px, #15123a 51px 69px, transparent 69px 111px, #15123a 111px 129px,
+      transparent 129px 141px, #15123a 141px 159px, transparent 159px 171px, #15123a 171px 189px, transparent 189px 210px) 0 0 / 210px 56% repeat-x,
+    repeating-linear-gradient(90deg, #f4f1ff 0 28px, transparent 28px 30px) 0 0 / 210px 100%;
+  -webkit-mask-image: linear-gradient(200deg, #000 16%, transparent 54%); mask-image: linear-gradient(200deg, #000 16%, transparent 54%); }
+.radio-station.piano .station-name { text-shadow: 3px 3px 0 #15123a; }
+.radio-station.piano .station-go { background: #b8a8ff; color: #15123a; }
+/* Reproductor del piano: l'acord que sona i un teclat de cinc octaves on s'encenen les notes (la melodia, en rosa). */
+.piano-chord { margin: 10px 0 0; min-height: 1.15em; font: 400 clamp(22px, 6.4vw, 30px)/1.1 'Archivo Black', 'Manrope', sans-serif; color: var(--st); }
+.piano-keys { position: relative; height: clamp(44px, 9dvh, 70px); margin: 12px auto 0; max-width: 460px; border-radius: 8px; overflow: hidden; background: #f4f1ff; box-shadow: 0 6px 24px #0006; }
+.piano-keys i { position: absolute; top: 0; transition: background .12s; }
+.piano-keys i.white { width: calc(100% / 36); height: 100%; background: #f4f1ff; box-shadow: inset -1px 0 0 #15123a33; }
+.piano-keys i.black { z-index: 1; width: calc(100% / 36 * .62); height: 60%; transform: translateX(-50%); background: #15123a; border-radius: 0 0 3px 3px; }
+.piano-keys i.on { background: var(--st); }
+.piano-keys i.black.on { background: #8c79ff; }
+.piano-keys i.mel { background: var(--st-2); }
+.piano-keys i.black.mel { background: #ff8fd2; }
+.piano-progress .player-times { margin-top: 0; }
 .radio-foot { margin: 0; font-size: 12.5px; color: var(--r-muted); }
 /* Interruptor de la ràdio instrumental. */
 .radio-toggle { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; border-radius: 20px; background: var(--r-card); border: 1.5px solid var(--r-line); cursor: pointer; }

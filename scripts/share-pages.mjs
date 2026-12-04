@@ -9,6 +9,7 @@ export const SHARE_PAGES = [
   { path: 'ska/', station: 'ska', query: 'emissora=ska', label: 'Ska', image: 'ska.jpg', sub: 'Jamaicà, rocksteady, 2-tone, ska-punk… cançons noves, compostes al teu dispositiu.' },
   { path: 'punk/', station: 'punk', query: 'emissora=punk', label: 'Punk', image: 'punk.jpg', sub: 'Punk del 77, Oi!, hardcore, pop-punk… cançons noves, compostes al teu dispositiu.' },
   { path: 'ska-punk/', station: 'mix', query: 'emissora=ska-punk', label: 'Ska-Punk', image: 'ska-punk.jpg', sub: 'Una de ska, una de punk. Cançons noves, compostes al teu dispositiu.' },
+  { path: 'piano/', station: 'piano', query: 'emissora=piano', label: 'Piano', image: 'piano.jpg', sub: 'Relax-New Age: una sola peça de piano infinita, que es compon mentre sona.' },
   { path: 'batucada/', station: 'batucada', query: 'emissora=batucada', label: 'Batucada', image: 'batucada.jpg', sub: 'Només percussió: samba, samba-reggae, ijexá, maracatu, baião, samba-funk i Percudium.' },
   { path: 'batucada/samba/', station: 'batucada', query: 'emissora=batucada&estil=samba', label: 'Samba', image: 'batucada-samba.jpg', sub: 'Batucada de samba: surdos, caixes, repiques i tamborins.' },
   { path: 'batucada/samba-reggae/', station: 'batucada', query: 'emissora=batucada&estil=samba-reggae', label: 'Samba-reggae', image: 'batucada-samba-reggae.jpg', sub: 'Batucada de samba-reggae, a ritme de Salvador.' },
@@ -57,7 +58,7 @@ export async function buildSharePages(dist = 'dist') {
     await writeFile(`${dist}/${p.path}index.html`, html);
   }
   const index = await readFile(`${dist}/index.html`, 'utf8');
-  const tags = metaTags({ title: 'Ràdio SPAM', description: 'Una ràdio de ska, punk i batucada que compon cada cançó al teu dispositiu. Cadascú sent les seves.',
+  const tags = metaTags({ title: 'Ràdio SPAM', description: 'Una ràdio de ska, punk, batucada i piano que compon cada cançó al teu dispositiu. Cadascú sent les seves.',
     image: SITE_URL + 'share/radio-spam.jpg', url: SITE_URL });
   await writeFile(`${dist}/index.html`, index.replace('<!-- share-meta -->', tags));
 }

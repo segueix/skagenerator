@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import piano from '../piano-newage.js';
+import { parseSoundBank, renderSampledPart, referencePerformance, TAIL_SECONDS } from '../audio/render.mjs';
+
+const fragments = (seed, count) => { const state = piano.createState(seed); return Array.from({ length: count }, () => piano.composeFragment(state)); };
+
+test('Piano · Relax-New Age: cada fragment és una partitura vàlida per al motor, amb el piano gravat i el pad', () => {
+  for (const { performance, info } of fragments(4242, 40)) {
+    const score = referencePerformance(performance);
+    assert.equal(score.events.length, performance.events.length);
+    const channels = Object.fromEntries(performance.channels.map(c => [c.instrument, c]));
+    assert.deepEqual([channels.piano.bank, channels.piano.program], [2, 0]);
+    assert.deepEqual([channels.synthPad.bank, channels.synthPad.program], [0, 89]);
+    assert(info.seconds > 15 && info.seconds < 45, `durada ${info.seconds}`);
+    // Cap nota no queda penjada: totes les que comencen s'acaben dins del fragment.
+    const open = new Map();
+    for (const e of performance.events) {
+      const key = `${e.channel}:${e.note}`;
+      if (e.type === 'on') open.set(key, (open.get(key) || 0) + 1);
+      if (e.type === 'off' && open.get(key)) open.set(key, open.get(key) - 1);
+    }
+    assert([...open.values()].every(n => n === 0));
+    // Melodia al registre de la mà dreta i mà esquerra per sota.
+    for (const n of info.melody) assert(n.note >= 55 && n.note <= 88, `nota ${n.note}`);
+    assert(info.chords.length >= 8 && info.chords.every(c => typeof c.label === 'string' && c.label));
+  }
+});
+
+test('la peça és infinita i evoluciona: cada melodia és nova, enganxa amb l’anterior i la tonalitat canvia', () => {
+  const list = fragments(1234, 60);
+  const melodies = list.map(f => f.info.melody.map(n => n.note).join(','));
+  for (let i = 1; i < melodies.length; i++) assert.notEqual(melodies[i], melodies[i - 1], `fragment ${i} repeteix l’anterior`);
+  assert(new Set(melodies).size === melodies.length);
+  let jumps = 0;
+  for (let i = 1; i < list.length; i++) {
+    const before = list[i - 1].info.lastNote, first = list[i].info.firstNote;
+    if (before == null || first == null) continue;
+    assert(Math.abs(first - before) <= 9, `salt de ${before} a ${first} al fragment ${i}`);
+    if (Math.abs(first - before) > 5) jumps++;
+  }
+  assert(jumps <= 6, `${jumps} salts grans`);
+  const keys = new Set(list.map(f => f.info.key)), textures = new Set(list.map(f => f.info.texture));
+  assert(keys.size >= 4, `tonalitats: ${[...keys]}`);
+  assert(textures.size >= 4, `textures: ${[...textures]}`);
+  // Abans de modular, el fragment acaba a la dominant de la tonalitat nova i el següent ja hi és.
+  for (let i = 0; i < list.length - 1; i++) if (list[i].info.nextKey) assert.equal(list[i + 1].info.key, list[i].info.nextKey);
+  // L'energia puja i baixa.
+  const energy = list.map(f => f.info.energy);
+  assert(Math.min(...energy) < .3 && Math.max(...energy) > .75);
+});
+
+test('la mateixa llavor dona la mateixa peça', () => {
+  const a = fragments(99, 6).map(f => JSON.stringify(f.performance)), b = fragments(99, 6).map(f => JSON.stringify(f.performance));
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(fragments(100, 1)[0].info.melody, fragments(99, 1)[0].info.melody);
+});
+
+test('els fragments sonen amb el piano gravat i s’encadenen sense saturar', async () => {
+  const load = async name => { const raw = await readFile(new URL(`../dist/assets/${name}`, import.meta.url)); return parseSoundBank(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)); };
+  const bank = await load('generaluser-ska-punk.sf2'), extra = await load('extra-instruments.sf2');
+  const rate = 16000;
+  for (const { performance, info } of fragments(777, 6).filter((_, i) => i % 2 === 0)) {
+    let least = 1;
+    const pcm = await renderSampledPart(bank, { importedPerformance: performance }, rate, { extra, onLimit: g => { least = g; } });
+    assert.equal(pcm[0].length, Math.round((info.seconds + TAIL_SECONDS) * rate));
+    let peak = 0, sum = 0;
+    for (const channel of pcm) for (const x of channel) { assert(Number.isFinite(x)); peak = Math.max(peak, Math.abs(x)); sum += x * x; }
+    const rms = 20 * Math.log10(Math.sqrt(sum / (pcm[0].length * 2)));
+    assert(peak > .2 && peak <= .95, `pic ${peak}`);
+    assert(rms > -36 && rms < -14, `nivell ${rms} dB`);
+    assert(least > .7, `limitador ${least}`);
+  }
+});
