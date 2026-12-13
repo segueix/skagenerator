@@ -103,7 +103,7 @@ test('Èpic-New Age: més ràpid, amb pols de piano, synth i percussió quan l�
   assert(new Set(list.map(f => f.info.key)).size >= 3);
 });
 
-test('Èpic-New Age: el tema principal torna sencer cada 5–7 fragments, preparat i sempre igual', () => {
+test('Èpic-New Age: cada 5–7 fragments la resposta obre la parella següent', () => {
   const state = piano.createState(11, 'epic'), theme = state.theme, list = Array.from({ length: 40 }, () => piano.composeFragment(state));
   // Tema memorable: salt amunt al començament, nota més alta única i extensió cantable.
   const pitches = theme.notes.map(n => n.offset);
@@ -121,12 +121,28 @@ test('Èpic-New Age: el tema principal torna sencer cada 5–7 fragments, prepar
     assert.equal(prev.texture, 'Preparant el tema…');
     // El fragment anterior deixa buit l'últim compàs (sense melodia).
     assert(prev.melody.every(n => n.time < prev.seconds * 7 / 8 - 1e-6));
-    // El ritme i els intervals del tema són els mateixos a cada retorn (també en una altra tonalitat).
-    const shape = f => f.info.melody.slice(0, theme.notes.length);
-    const intervals = f => shape(f).slice(1).map((n, j) => n.note - shape(f)[j].note);
-    assert.deepEqual(shape(list[i]).map(n => Math.round(n.dur / (60 / info.bpm) * 4)), theme.notes.map(n => Math.round(n.dur * 4)));
-    if (info.key.endsWith('major')) assert.deepEqual(intervals(list[i]), pitches.slice(1).map((p, j) => p - pitches[j]));
+    const rhythm = (f, half) => f.melody.filter(n => Math.floor(n.time * 2 / f.seconds + 1e-6) === half)
+      .map(n => Math.round(n.dur * f.bpm / 60 * 4));
+    const turn = at.indexOf(i);
+    if (turn) assert.deepEqual(rhythm(info, 0), rhythm(list[at[turn - 1]].info, 1));
+    assert.notDeepEqual(rhythm(info, 0), rhythm(info, 1));
+    if (turn % 4 === 0) {
+      const first = info.melody.slice(0, theme.notes.length);
+      assert.deepEqual(rhythm(info, 0), theme.notes.map(n => Math.round(n.dur * 4)));
+      if (info.key.endsWith('major')) assert.deepEqual(first.slice(1).map((n, j) => n.note - first[j].note), pitches.slice(1).map((p, j) => p - pitches[j]));
+    }
+    const next = list[i + 1]?.info;
+    if (next) {
+      const echo = next.melody.filter(n => n.time < next.seconds / 4 - 1e-6);
+      const hook = info.melody.filter(n => n.time >= info.seconds / 2 - 1e-6 && n.time < info.seconds * 5 / 8 - 1e-6);
+      assert.deepEqual(echo.map(n => Math.round(n.dur * next.bpm / 60 * 4)), hook.map(n => Math.round(n.dur * info.bpm / 60 * 8)));
+    }
   }
+  const openings = at.slice(0, 4).map(i => {
+    const f = list[i].info;
+    return f.melody.filter(n => n.time < f.seconds / 8 - 1e-6).map(n => Math.round(n.dur * f.bpm / 60 * 4)).join();
+  });
+  assert.equal(new Set(openings).size, 4);
   // Seeds diferents, temes diferents.
   const themes = new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(piano.createState(100 + i, 'epic').theme.notes)));
   assert(themes.size >= 25);
@@ -160,5 +176,27 @@ test('Relax i Èpic conserven notes del pad i eviten salts bruscos en el desenvo
     }
     assert(sustained > 0);
     assert(leaps < intervals * .01);
+  }
+});
+
+test('Èpic manté el pols a l’entrada del tema i recull el ritme del setè compàs', () => {
+  for (const seed of [2, 11, 777, 1234]) {
+    const state = piano.createState(seed, 'epic');
+    let previous;
+    for (let i = 0; i < 50; i++) {
+      const pulse = state.pulse;
+      const { info } = piano.composeFragment(state);
+      if (info.texture === 'Preparant el tema…') assert.equal(state.pulse, pulse);
+      if (previous) {
+        assert(Math.abs(previous.bpm - info.bpm) <= 4);
+        assert(Math.abs(previous.lastNote - info.firstNote) <= 7);
+        if (!previous.theme && !info.theme) {
+          const rhythm = (f, bar) => f.melody.filter(n => Math.floor(n.time * 8 / f.seconds + 1e-6) === bar)
+            .map(n => Math.round(n.dur * f.bpm / 60 * 4));
+          assert.deepEqual(rhythm(info, info.melody[0].time > 0 ? 4 : 0), rhythm(previous, 6));
+        }
+      }
+      previous = info;
+    }
   }
 });
