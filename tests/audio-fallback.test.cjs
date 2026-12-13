@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const script = readFileSync(require('node:path').join(__dirname, '..', 'sample-audio.js'), 'utf8');
 
-function loadClient({ Worker, fetch, songPartSamples }) {
+function loadClient({ Worker, fetch, songPartSamples, piano = false }) {
   const window = {
     ElTaulerRadioAmbient: { songPartSamples },
     addEventListener() {}
@@ -18,7 +18,7 @@ function loadClient({ Worker, fetch, songPartSamples }) {
     AbortSignal, AbortController, console: { warn() {} }
   };
   vm.runInNewContext(script, context);
-  return window.SkaSampleAudio;
+  return piano ? window.PianoSampleAudio : window.SkaSampleAudio;
 }
 
 test('un banc absent informa de l’error i permet recuperar les mostres en el següent intent', async () => {
@@ -127,4 +127,21 @@ test('un error desat a la memòria cau del navegador es torna a demanar sense me
     async fetch() { return { ok: false, status: 404, headers: { get() { return null; } } }; } });
   await assert.rejects(missing.render({ type: 'verse' }), /error 404/);
   missing.dispose();
+});
+
+test('Piano reutilitza el banc propi sense descarregar els bancs de l’ska', async () => {
+  const urls = [];
+  class Worker {
+    postMessage({ id, type }) {
+      queueMicrotask(() => this.onmessage({ data: { id, type: type === 'init' ? 'ready' : 'rendered' } }));
+    }
+    terminate() {}
+  }
+  const client = loadClient({ piano: true, Worker, async fetch(url) {
+    urls.push(new URL(url).pathname);
+    return { ok: true, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(8) };
+  } });
+  for (let i = 0; i < 2; i++) await client.render({ importedPerformance: { channels: [{ bank: 0 }] } });
+  assert.deepEqual(urls, ['/skagenerator/assets/piano-newage.sf2']);
+  client.dispose();
 });

@@ -11,8 +11,8 @@ test('Piano · Relax-New Age: cada fragment és una partitura vàlida per al mot
     const score = referencePerformance(performance);
     assert.equal(score.events.length, performance.events.length);
     const channels = Object.fromEntries(performance.channels.map(c => [c.instrument, c]));
-    assert.deepEqual([channels.piano.bank, channels.piano.program], [2, 0]);
-    assert.deepEqual([channels.synthPad.bank, channels.synthPad.program], [0, 89]);
+    assert.deepEqual([channels.piano.bank, channels.piano.program], [0, 0]);
+    assert.deepEqual([channels.synthPad.bank, channels.synthPad.program], [0, 94]);
     assert(info.seconds > 15 && info.seconds < 45, `durada ${info.seconds}`);
     // Cap nota no queda penjada: totes les que comencen s'acaben dins del fragment.
     const open = new Map();
@@ -59,11 +59,16 @@ test('la mateixa llavor dona la mateixa peça', () => {
 
 test('els fragments sonen amb el piano gravat i s’encadenen sense saturar', async () => {
   const load = async name => { const raw = await readFile(new URL(`../dist/assets/${name}`, import.meta.url)); return parseSoundBank(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)); };
-  const bank = await load('generaluser-ska-punk.sf2'), extra = await load('extra-instruments.sf2');
+  const bank = await load('piano-newage.sf2');
+  for (const program of [0, 88, 94]) assert(bank.presets.some(p => !p.isGMGSDrum && p.program === program && p.bankMSB === 0));
+  assert(bank.presets.some(p => p.isGMGSDrum && p.program === 0));
   const rate = 16000;
-  for (const { performance, info } of fragments(777, 6).filter((_, i) => i % 2 === 0)) {
+  const epic = piano.createState(777, 'epic');
+  const theme = Array.from({ length: 3 }, () => piano.composeFragment(epic))[2];
+  assert(theme.performance.channels.some(c => c.instrument === 'synthLead' && c.program === 88));
+  for (const { performance, info } of [...fragments(777, 6).filter((_, i) => i % 2 === 0), theme]) {
     let least = 1;
-    const pcm = await renderSampledPart(bank, { importedPerformance: performance }, rate, { extra, onLimit: g => { least = g; } });
+    const pcm = await renderSampledPart(bank, { importedPerformance: performance }, rate, { onLimit: g => { least = g; } });
     assert.equal(pcm[0].length, Math.round((info.seconds + TAIL_SECONDS) * rate));
     let peak = 0, sum = 0;
     for (const channel of pcm) for (const x of channel) { assert(Number.isFinite(x)); peak = Math.max(peak, Math.abs(x)); sum += x * x; }
@@ -125,4 +130,35 @@ test('Èpic-New Age: el tema principal torna sencer cada 5–7 fragments, prepar
   // Seeds diferents, temes diferents.
   const themes = new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(piano.createState(100 + i, 'epic').theme.notes)));
   assert(themes.size >= 25);
+});
+
+test('Relax i Èpic conserven notes del pad i eviten salts bruscos en el desenvolupament', () => {
+  for (const genre of ['relax', 'epic']) {
+    let leaps = 0, intervals = 0, sustained = 0;
+    for (let seed = 0; seed < 10; seed++) {
+      const state = piano.createState(seed, genre);
+      for (let i = 0; i < 12; i++) {
+        const { info, performance } = piano.composeFragment(state);
+        if (info.theme) continue;
+        const held = new Map();
+        for (const e of performance.events.filter(e => e.channel === 1)) {
+          if (e.type === 'on') {
+            assert(!held.has(e.note));
+            held.set(e.note, e.time);
+          } else if (e.type === 'off') {
+            if (e.time - held.get(e.note) > info.seconds / 8) sustained++;
+            held.delete(e.note);
+          }
+        }
+        assert.equal(held.size, 0);
+        const notes = info.melody.map(n => n.note);
+        for (let j = 1; j < notes.length; j++) {
+          intervals++;
+          if (Math.abs(notes[j] - notes[j - 1]) > 7) leaps++;
+        }
+      }
+    }
+    assert(sustained > 0);
+    assert(leaps < intervals * .01);
+  }
 });
