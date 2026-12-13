@@ -2,11 +2,11 @@
 
 ## Piano Ska amb grup (versió 7)
 
-La ràdio i el taller generen peces originals a 142–148 BPM si no es tria un tempo. Després d’un compàs de xarles, el piano de cua marca els temps amb acords curts. La mà esquerra anticipa els canvis en tresets. En la forma habitual el sintetitzador entra al compàs 7, el baix al 11 i els vents al 19. La tornada combina guitarra a contratemps, orgue Hammond i respostes dels vents.
+La ràdio i el taller generen peces originals a 142–148 BPM si no es tria un tempo. Després d’un compàs de xarles, el piano de cua marca els temps amb acords curts. La mà esquerra anticipa els canvis en tresets. En la forma habitual el sintetitzador entra al compàs 7, el baix marca les fonamentals des del segon compàs i passa als tresets a l’onzè i els vents al 19. La tornada combina guitarra a contratemps, orgue Hammond i respostes dels vents.
 
 El banc addicional `piano-ska.sf2` reuneix el piano de cua GeneralUser GS, Growlybass, Virtuosity Club, Hammond i guitarra de jazz. El banc principal aporta el saxo tenor, els metalls VSCO i el sintetitzador solista. La selecció de canal de la referència de l’historial continua disponible. No es distribueix la partitura de referència.
 
-Les comparacions de melodia i l’opció `pianoOnly: true` mantenen el piano sol (versió 6). L’opció explícita `pianoOnly: false` recupera l’arranjament anterior (versió 5). Les cançons desades conserven els seus instruments.
+Les comparacions de melodia utilitzen el grup amb el mateix acompanyament a les tres variants. L’opció `pianoOnly: true` manté el piano sol (versió 6). L’opció explícita `pianoOnly: false` recupera l’arranjament anterior (versió 5). Les cançons desades conserven els seus instruments.
 
 ## Arranjaments anteriors
 

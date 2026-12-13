@@ -741,6 +741,12 @@ function arrangePopBand(piece) {
    continue;
   }
   const bass = root(c), fifth = nearest(range(32, 47).filter(n => pc(n) === c.pcs[2]), bass - 4);
+  // El xarles continua sota el piano. Abans dels tresets, el baix marca la fonamental.
+  if (bar < bassIn && !end) {
+   for (let i = 0; i < 4; i++) hit('drums', t+i, 42, .12, i%2 ? 72 : 87);
+   hit('bass', t, bass, .75, 90);
+   if (bar >= first) hit('bass', t+2, fifth, .48, 83);
+  }
   const target = root(next), approach = target + (bass > target ? 1 : -1);
   // Tres inversions possibles, amb preferència per la més propera a l'anterior.
   const choices = range(62, 74).filter(n => c.pcs.includes(pc(n))).map(lo =>
@@ -796,8 +802,8 @@ function arrangePopBand(piece) {
 }
 
 function createSong(engine,lineScore,options={}){
- // Les proves de melodia i les dues opcions explícites conserven l'arranjament anterior.
- const band = options.pianoOnly === undefined && !options.melodyComparison;
+ // La ràdio, el taller i les comparacions comparteixen el mateix grup.
+ const band = options.pianoOnly === undefined;
  const pianoOnly = !band && options.pianoOnly !== false;
  const sg=engine.SUBGENRES.pianoska,seed=seedOf(options.seed),r=rng(seed),pick=a=>a[Math.floor(r()*a.length)];
  const key=sg.keys.find(k=>Array.isArray(options.key)&&k[0]===options.key[0]&&k[1]===options.key[1])||pick(sg.keys);
