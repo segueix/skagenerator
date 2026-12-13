@@ -227,14 +227,22 @@ test('Piano Ska 7: el grup entra per capes i la veu es manté independent del pi
   }
   assert.equal(first.drums, 0);
   assert.equal(first.piano, 4);
-  assert(first.synthLead >= 24 && first.synthLead < first.bass);
-  assert.equal(first.bass, 40);
+  assert(first.synthLead >= 24 && first.synthLead < first.sax);
+  assert.equal(first.bass, 4);
   assert.equal(first.sax, 72);
   assert(first.guitar > first.sax && first.organ > first.sax);
   assert.deepEqual(Object.keys(first).sort(), [...s.base.instruments].sort());
  }
  const compare = builder.createAutoSong(engine, 'pianoska', { seed: 777, melodyComparison: true });
- assert.deepEqual(compare.base.instruments, ['piano']);
+ assert.deepEqual(compare.base.instruments, engine.SUBGENRES.pianoska.base);
+ const variants = compare.pianoSkaAnalysis.motifs.slice(0, 3).map(motif =>
+  piano.applyMelodyVariant(compare, motif).sections.find(sec => sec.type === 'chorus').pianoSka.notes);
+ const accompaniment = notes => notes.filter(n => n[4] !== 'synthLead');
+ for (const notes of variants) {
+  assert.deepEqual(accompaniment(notes), accompaniment(variants[0]));
+  assert.deepEqual(new Set(notes.map(n => n[4])), new Set(compare.base.instruments));
+ }
+ assert.equal(new Set(variants.map(notes => JSON.stringify(notes.filter(n => n[4] === 'synthLead')))).size, 3);
 });
 
 test('El banc de Piano Ska conté totes les mostres assignades a la banda', async () => {

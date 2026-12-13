@@ -83,6 +83,8 @@
   // Subgènere d'una cançó (a les de batucada, el ritme).
   const kindOf = song => builder.isBatucadaSong(song) ? song.settings.batucadaRhythm || 'batucada' : song.settings.subgenre || '';
   const songKind = song => builder.isBatucadaSong(song) ? `Batucada · ${subgenreName(kindOf(song))}`
+    : song.settings.subgenre === 'pianoska' && song.settings.pianoSkaVersion === 6 ? 'Piano Ska · piano sol'
+    : song.settings.subgenre === 'pianoska' && song.settings.pianoSkaVersion === 7 ? 'Piano Ska · grup'
     : [subgenreName(song.settings.subgenre), builder.bandName(song.settings.bandProfile)].filter(Boolean).join(' · ');
   const keyName = s => `${NOTES[s.settings.tonic]} ${s.settings.mode === 'major' ? 'major' : 'menor'}`;
   // Deixa pintar la pantalla abans d'una feina llarga (i no s'encalla amb la pestanya amagada).
@@ -216,8 +218,9 @@
   function pickSong(filler) {
     // Torn del subgènere principal: només en sonen d'aquest; altrament, de qualsevol altre.
     const main = activeFavorite(), chosenStyle = batucadaStyle();
-    const pianoOnly = main === 'pianoska';
-    const fits = e => chosenStyle ? e.subgenre === chosenStyle : pianoOnly ? e.subgenre === main : !engine.SUBGENRES[e.subgenre]?.experimental && (!main || (favoriteTurn ? e.subgenre === main : e.subgenre !== main));
+    // Les gravacions de piano sol continuen disponibles manualment a l’historial.
+    const pianoBand = main === 'pianoska';
+    const fits = e => chosenStyle ? e.subgenre === chosenStyle : pianoBand ? e.subgenre === main && e.song?.settings?.pianoSkaVersion === 7 : !engine.SUBGENRES[e.subgenre]?.experimental && (!main || (favoriteTurn ? e.subgenre === main : e.subgenre !== main));
     const all = readHistory(), history = all.filter(fits), queued = [current?.id, ...queue.map(t => t.id), ...played.slice(-REPLAY_MEMORY)];
     // Amb prou repertori cantat, la cua s'omple amb cançons que t'han agradat i ja tenen veu.
     const repertoire = instrumental ? [] : history.filter(e => inStation(e.style) && e.vote === 1 && savedTakes.has(e.id));
@@ -748,7 +751,7 @@
       for (let attempt = 0; attempt < 5; attempt++) {
         const song = studio.validateSong(builder.createAutoSong(engine, key, {
           seed: studio.newSeed(), minutes: 2.5, vocal: false, bandProfiles: true, candidates: 1,
-          ...(key === 'pianoska' ? { bpm: pickOne([126, 127, 128]), melodyComparison: true } : {})
+          ...(key === 'pianoska' ? { melodyComparison: true } : {})
         }));
         for (const seg of studio.segmentsOf(song).filter(item => item.section?.type === 'chorus' && item.bars >= 2)) {
           const bpm = seg.section.bpm ?? song.settings.bpm;
@@ -759,7 +762,7 @@
             variants = song.pianoSkaAnalysis.motifs.map(motif => ({
               motif,
               notes: pianoSka.applyMelodyVariant(song, motif).sections.find(section => section.start === seg.start)
-                .pianoSka.notes.filter(n => n[4] === 'pianoLead' && n[0] < bars * 4)
+                .pianoSka.notes.filter(n => n[4] === 'synthLead' && n[0] < bars * 4)
                 .map(([t, p, d]) => [Math.floor(t / 4), t % 4, p, d]),
             }));
             const heardScores = new Set();
@@ -1721,7 +1724,7 @@
         head.append(pick);
       }
       text.append(make('strong', '', entry.title || 'Sense títol'),
-        make('small', '', [entry.song?.settings?.bandProfile ? songKind(entry.song) : subgenreName(entry.subgenre || entry.style), clock(entry.seconds || 0), entry.song?.settings && !builder.isBatucadaSong(entry.song) ? keyName(entry.song) : '', dateText(entry.lastPlayed || entry.created),
+        make('small', '', [entry.song?.settings?.bandProfile || entry.song?.settings?.subgenre === 'pianoska' ? songKind(entry.song) : subgenreName(entry.subgenre || entry.style), clock(entry.seconds || 0), entry.song?.settings && !builder.isBatucadaSong(entry.song) ? keyName(entry.song) : '', dateText(entry.lastPlayed || entry.created),
           entry.plays > 1 ? `sonada ${entry.plays} cops` : '', current?.id === entry.id ? 'sonant ara' : ''].filter(Boolean).join(' · ')));
       const votes = make('div', 'history-votes');
       for (const [value, icon, label] of [[1, '👍', 'M’agrada'], [-1, '👎', 'No m’agrada']]) {
