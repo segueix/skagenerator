@@ -912,7 +912,7 @@
     session++; station = 'piano'; failures = 0;
     if (navigator.locks?.request && !releaseLock) navigator.locks.request('radiospam-on-air', () => new Promise(resolve => { releaseLock = resolve; })).catch(() => {});
     pianoPlayer ||= pianoNewAge.createPlayer({
-      render: (spec, rate, options) => sampleAudio.render(spec, rate, options), rate: RATE, media: $('piano-audio'),
+      render: (spec, rate, options) => window.PianoSampleAudio.render(spec, rate, options), rate: RATE, media: $('piano-audio'),
       encoderUrl: 'piano-encoder.js?v=dev', wav: audioUtils.encodeWav, onChange: () => renderPiano(),
       onError: error => toast(`El piano s’ha encallat: ${reasonOf(error)}`)
     });

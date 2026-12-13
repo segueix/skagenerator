@@ -9,6 +9,18 @@ import extra from '../extra-instruments.json' with { type: 'json' };
 import real from '../real-instruments.json' with { type: 'json' };
 import source from '../soundbank-source.json' with { type: 'json' };
 
+// Banc independent per a l’emissora Piano, amb el kit estàndard de l’Èpic.
+export function newAgeBank(raw) {
+  const bank = SoundBankLoader.fromArrayBuffer(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+  for (const preset of [...bank.presets]) {
+    const keep = preset.bankMSB === 0 && preset.bankLSB === 0 &&
+      (preset.isGMGSDrum ? preset.program === 0 : source.newAgePrograms.includes(preset.program));
+    if (!keep) bank.deletePreset(preset);
+  }
+  bank.removeUnusedElements();
+  return new Uint8Array(bank.writeSF2());
+}
+
 export async function prepareSoundBank() {
   await mkdir('.cache', { recursive: true });
   await mkdir('dist/assets', { recursive: true });
@@ -24,6 +36,7 @@ export async function prepareSoundBank() {
     await writeFile('.cache/GeneralUser-GS.sf2', raw);
   }
   SpessaLog.setLogLevel(false, false, false);
+  await writeFile('dist/assets/piano-newage.sf2', newAgeBank(raw));
   const bank = SoundBankLoader.fromArrayBuffer(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
   for (const preset of [...bank.presets]) {
     // Variacions GS (banc 1): trompeta i trombó alternatius.

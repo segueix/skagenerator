@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const base = document.currentScript.src;
+  const pianoURL = new URL('assets/piano-newage.sf2?v=1', base).href;
   const bankURL = new URL('assets/generaluser-ska-punk.sf2?v=2.0.6-trombo-legato', base).href;
   // Bateries, baixos i piano gravats addicionals: fitxer a part que només es baixa si cal.
   const extraURL = new URL('assets/extra-instruments.sf2?v=20261111-extra', base).href;
@@ -16,25 +17,6 @@
     || (spec?.guitarTakes || []).some(take => GUITAR_SOUNDS.includes(take.sound));
   const needsExtra = spec => EXTRA.drums.includes(spec?.timbres?.drums) || EXTRA.bass.includes(spec?.timbres?.bass) || !!spec?.instruments?.includes('piano');
   const workerURL = new URL('sample-worker.js?v=20261110-samples', base).href;
-  let worker, ready, extraReady, guitarsReady, serial = 0;
-  const requests = new Map();
-  function destroy(error) {
-    worker?.terminate(); worker = null; ready = null; extraReady = null; guitarsReady = null;
-    for (const request of requests.values()) { clearTimeout(request.timer); request.reject(error); }
-    requests.clear();
-  }
-  function send(type, data, progress, transfer = []) {
-    const id = ++serial;
-    return new Promise((resolve, reject) => {
-      // El temps d'espera compta des de l'últim senyal de progrés, no des de l'inici: amb la pantalla
-      // del mòbil apagada el motor va més lent, però mentre avanci no s'ha de donar per penjat.
-      const request = { resolve, reject, progress, timer: null };
-      request.touch = () => { clearTimeout(request.timer); request.timer = setTimeout(() => destroy(new Error('El motor d’àudio ha trigat massa. Torna-ho a provar.')), 180000); };
-      request.touch(); requests.set(id, request);
-      try { worker.postMessage({ id, type, ...data }, transfer); }
-      catch (error) { clearTimeout(request.timer); requests.delete(id); reject(error); }
-    });
-  }
   // Descarrega un banc mostrant el progrés. El temps d'espera només salta si la
   // descàrrega s'atura, no pel temps total (al mòbil pot passar d'un minut).
   async function fetchBank(url, progress) {
@@ -67,44 +49,6 @@
       throw error;
     } finally { clearTimeout(idle); }
   }
-  async function load(progress) {
-    if (ready) return ready;
-    ready = (async () => {
-      progress?.({ stage: 'loading', value: 0 });
-      const buffer = await fetchBank(bankURL, progress);
-      worker = new Worker(workerURL);
-      worker.onmessage = ({ data }) => {
-        const request = requests.get(data.id); if (!request) return;
-        if (data.type === 'progress') { request.touch(); request.progress?.({ stage: 'rendering', value: data.value }); return; }
-        clearTimeout(request.timer); requests.delete(data.id);
-        if (data.type === 'error') request.reject(new Error(data.message)); else request.resolve(data.channels);
-      };
-      worker.onerror = () => destroy(new Error('No s’ha pogut iniciar el motor d’instruments.'));
-      await send('init', { buffer }, progress, [buffer]);
-      progress?.({ stage: 'ready', value: 1 });
-    })().catch(error => { destroy(error); throw error; });
-    return ready;
-  }
-  async function loadExtra(progress) {
-    if (extraReady) return extraReady;
-    extraReady = (async () => {
-      progress?.({ stage: 'loading', value: 0 });
-      const buffer = await fetchBank(extraURL, progress);
-      await send('extra', { buffer }, progress, [buffer]);
-      progress?.({ stage: 'ready', value: 1 });
-    })().catch(error => { extraReady = null; throw error; });
-    return extraReady;
-  }
-  async function loadGuitars(progress) {
-    if (guitarsReady) return guitarsReady;
-    guitarsReady = (async () => {
-      progress?.({ stage: 'loading', value: 0 });
-      const buffer = await fetchBank(guitarURL, progress);
-      await send('guitars', { buffer }, progress, [buffer]);
-      progress?.({ stage: 'ready', value: 1 });
-    })().catch(error => { guitarsReady = null; throw error; });
-    return guitarsReady;
-  }
   // Veu de Piano Ska: el timbre de la melodia de la referència fixa de l'historial (vegeu radio.js).
   const VOICE_KEY = 'skagenerator.pianoSkaVoice';
   function pianoSkaVoice() {
@@ -113,27 +57,90 @@
       return voice && Number.isInteger(voice.bank) && Number.isInteger(voice.program) ? voice : null;
     } catch { return null; }
   }
-  window.SkaSampleAudio = {
-    async render(spec, sampleRate = 44100, options = {}) {
-      if (spec?.pianoSkaQuartet && !spec.pianoSkaVoice && spec.instruments?.includes('synthLead')) {
-        const voice = pianoSkaVoice();
-        if (voice) spec = { ...spec, pianoSkaVoice: voice };
-      }
-      // Una incidència temporal no ha de substituir els instruments enregistrats.
-      // Reintentem amb un worker nou; si falla, la part continua pendent.
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          await load(options.onProgress);
-          if (spec.importedPerformance || needsExtra(spec)) await loadExtra(options.onProgress);
-          if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec) || [spec.pianoSkaVoice, ...(spec.pianoSkaVoice?.layers || [])].some(v => [6, 7].includes(v?.bank))) await loadGuitars(options.onProgress);
-          return await send('render', { spec, sampleRate }, options.onProgress);
-        } catch (error) {
-          destroy(error);
-          if (attempt === 1) throw error;
+  // Cada motor carrega el seu banc al primer ús i conserva la seva pròpia cua.
+  function createEngine(url) {
+    let worker, ready, extraReady, guitarsReady, serial = 0;
+    const requests = new Map();
+    function destroy(error) {
+      worker?.terminate(); worker = null; ready = null; extraReady = null; guitarsReady = null;
+      for (const request of requests.values()) { clearTimeout(request.timer); request.reject(error); }
+      requests.clear();
+    }
+    function send(type, data, progress, transfer = []) {
+      const id = ++serial;
+      return new Promise((resolve, reject) => {
+        // El temps d'espera compta des de l'últim senyal de progrés, no des de l'inici: amb la pantalla
+        // del mòbil apagada el motor va més lent, però mentre avanci no s'ha de donar per penjat.
+        const request = { resolve, reject, progress, timer: null };
+        request.touch = () => { clearTimeout(request.timer); request.timer = setTimeout(() => destroy(new Error('El motor d’àudio ha trigat massa. Torna-ho a provar.')), 180000); };
+        request.touch(); requests.set(id, request);
+        try { worker.postMessage({ id, type, ...data }, transfer); }
+        catch (error) { clearTimeout(request.timer); requests.delete(id); reject(error); }
+      });
+    }
+    async function load(progress) {
+      if (ready) return ready;
+      ready = (async () => {
+        progress?.({ stage: 'loading', value: 0 });
+        const buffer = await fetchBank(url, progress);
+        worker = new Worker(workerURL);
+        worker.onmessage = ({ data }) => {
+          const request = requests.get(data.id); if (!request) return;
+          if (data.type === 'progress') { request.touch(); request.progress?.({ stage: 'rendering', value: data.value }); return; }
+          clearTimeout(request.timer); requests.delete(data.id);
+          if (data.type === 'error') request.reject(new Error(data.message)); else request.resolve(data.channels);
+        };
+        worker.onerror = () => destroy(new Error('No s’ha pogut iniciar el motor d’instruments.'));
+        await send('init', { buffer }, progress, [buffer]);
+        progress?.({ stage: 'ready', value: 1 });
+      })().catch(error => { destroy(error); throw error; });
+      return ready;
+    }
+    async function loadExtra(progress) {
+      if (extraReady) return extraReady;
+      extraReady = (async () => {
+        progress?.({ stage: 'loading', value: 0 });
+        const buffer = await fetchBank(extraURL, progress);
+        await send('extra', { buffer }, progress, [buffer]);
+        progress?.({ stage: 'ready', value: 1 });
+      })().catch(error => { extraReady = null; throw error; });
+      return extraReady;
+    }
+    async function loadGuitars(progress) {
+      if (guitarsReady) return guitarsReady;
+      guitarsReady = (async () => {
+        progress?.({ stage: 'loading', value: 0 });
+        const buffer = await fetchBank(guitarURL, progress);
+        await send('guitars', { buffer }, progress, [buffer]);
+        progress?.({ stage: 'ready', value: 1 });
+      })().catch(error => { guitarsReady = null; throw error; });
+      return guitarsReady;
+    }
+    return {
+      async render(spec, sampleRate = 44100, options = {}) {
+        if (spec?.pianoSkaQuartet && !spec.pianoSkaVoice && spec.instruments?.includes('synthLead')) {
+          const voice = pianoSkaVoice();
+          if (voice) spec = { ...spec, pianoSkaVoice: voice };
         }
-      }
-    },
-    dispose() { destroy(new Error('Motor d’àudio tancat')); }
-  };
+        // Una incidència temporal no ha de substituir els instruments enregistrats.
+        // Reintentem amb un worker nou; si falla, la part continua pendent.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            await load(options.onProgress);
+            if (url === bankURL && (spec.importedPerformance || needsExtra(spec))) await loadExtra(options.onProgress);
+            if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec) || [spec.pianoSkaVoice, ...(spec.pianoSkaVoice?.layers || [])].some(v => [6, 7].includes(v?.bank))) await loadGuitars(options.onProgress);
+            return await send('render', { spec, sampleRate }, options.onProgress);
+          } catch (error) {
+            destroy(error);
+            if (attempt === 1) throw error;
+          }
+        }
+      },
+      dispose() { destroy(new Error('Motor d’àudio tancat')); }
+    };
+  }
+  window.SkaSampleAudio = createEngine(bankURL);
+  window.PianoSampleAudio = createEngine(pianoURL);
+  window.addEventListener('pagehide', () => window.PianoSampleAudio.dispose());
   window.addEventListener('pagehide', () => window.SkaSampleAudio.dispose());
 })();

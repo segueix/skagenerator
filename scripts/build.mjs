@@ -30,6 +30,7 @@ const hash = async file => createHash('sha256').update(await readFile(`dist/${fi
 let client = await readFile('dist/sample-audio.js', 'utf8');
 client = client.replace(/sample-worker\.js\?v=[^']+/, `sample-worker.js?v=${await hash('sample-worker.js')}`);
 client = client.replace(/generaluser-ska-punk\.sf2\?v=[^']+/, `generaluser-ska-punk.sf2?v=${await hash('assets/generaluser-ska-punk.sf2')}`);
+client = client.replace(/piano-newage\.sf2\?v=[^']+/, `piano-newage.sf2?v=${await hash('assets/piano-newage.sf2')}`);
 client = client.replace(/extra-instruments\.sf2\?v=[^']+/, `extra-instruments.sf2?v=${await hash('assets/extra-instruments.sf2')}`);
 client = client.replace(/guitar-instruments\.sf2\?v=[^']+/, `guitar-instruments.sf2?v=${await hash('assets/guitar-instruments.sf2')}`);
 await writeFile('dist/sample-audio.js', client);
