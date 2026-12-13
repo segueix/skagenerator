@@ -394,7 +394,7 @@
     }
     if (s.settings.subgenre === 'pianoska' && seg.section?.pianoSka && window.SkaPianoSka.validScore(seg.section.pianoSka, seg.bars)) {
       part.pianoSka = seg.section.pianoSka;
-      part.instruments = part.instruments.filter(n => ['piano', 'bass', 'drums', 'synthLead', 'sax', 'trumpet', 'trombone'].includes(n));
+      part.instruments = part.instruments.filter(n => engine.SUBGENRES.pianoska.base.includes(n));
     }
     return part;
   }

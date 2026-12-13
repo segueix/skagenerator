@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const base = document.currentScript.src;
+  const bandURL = new URL('assets/piano-ska.sf2?v=1', base).href;
   const pianoURL = new URL('assets/piano-newage.sf2?v=1', base).href;
   const bankURL = new URL('assets/generaluser-ska-punk.sf2?v=2.0.6-trombo-legato', base).href;
   // Bateries, baixos i piano gravats addicionals: fitxer a part que només es baixa si cal.
@@ -59,10 +60,10 @@
   }
   // Cada motor carrega el seu banc al primer ús i conserva la seva pròpia cua.
   function createEngine(url) {
-    let worker, ready, extraReady, guitarsReady, serial = 0;
+    let worker, ready, bandReady, extraReady, guitarsReady, serial = 0;
     const requests = new Map();
     function destroy(error) {
-      worker?.terminate(); worker = null; ready = null; extraReady = null; guitarsReady = null;
+      worker?.terminate(); worker = null; ready = null; bandReady = null; extraReady = null; guitarsReady = null;
       for (const request of requests.values()) { clearTimeout(request.timer); request.reject(error); }
       requests.clear();
     }
@@ -96,6 +97,10 @@
       })().catch(error => { destroy(error); throw error; });
       return ready;
     }
+    function loadBand(progress) {
+      return bandReady ??= fetchBank(bandURL, progress).then(buffer =>
+        send('band', { buffer }, progress, [buffer]));
+    }
     async function loadExtra(progress) {
       if (extraReady) return extraReady;
       extraReady = (async () => {
@@ -127,8 +132,15 @@
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             await load(options.onProgress);
-            if (url === bankURL && (spec.importedPerformance || needsExtra(spec))) await loadExtra(options.onProgress);
-            if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec) || [spec.pianoSkaVoice, ...(spec.pianoSkaVoice?.layers || [])].some(v => [6, 7].includes(v?.bank))) await loadGuitars(options.onProgress);
+            if (spec.pianoSkaBand) {
+              await loadBand(options.onProgress);
+              const voices = [spec.pianoSkaVoice, ...(spec.pianoSkaVoice?.layers || [])];
+              if (voices.some(v => v?.bank === 2 && v.program === 0)) await loadExtra(options.onProgress);
+              if (voices.some(v => v?.bank === 6 || (v?.bank === 2 && [28,29,30].includes(v.program)))) await loadGuitars(options.onProgress);
+            } else {
+              if (url === bankURL && (spec.importedPerformance || needsExtra(spec))) await loadExtra(options.onProgress);
+              if (spec.importedPerformance ? spec.importedPerformance.channels.some(c=>c.bank===6||c.bank===7) : needsGuitars(spec) || [spec.pianoSkaVoice, ...(spec.pianoSkaVoice?.layers || [])].some(v => [6, 7].includes(v?.bank))) await loadGuitars(options.onProgress);
+            }
             return await send('render', { spec, sampleRate }, options.onProgress);
           } catch (error) {
             destroy(error);

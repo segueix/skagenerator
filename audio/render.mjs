@@ -311,6 +311,7 @@ export async function renderSampledPart(bank, spec, sampleRate = 44100, options 
   const synth = new SpessaSynthProcessor(sampleRate, { eventsEnabled: false });
   try {
     synth.soundBankManager.addSoundBank(bank, 'generaluser');
+    if (spec.pianoSkaBand && options.band) synth.soundBankManager.addSoundBank(options.band, 'band');
     // Banc addicional (bateries i baixos gravats que es baixen a part).
     if (options.extra) synth.soundBankManager.addSoundBank(options.extra, 'extra');
     // Guitarres solistes gravades (banc a part).
@@ -431,6 +432,7 @@ export async function renderSampledPart(bank, spec, sampleRate = 44100, options 
     // destroy() també buida els bancs que encara pertanyen al processador.
     // Desvincula el banc compartit perquè la secció següent conservi les mostres.
     synth.soundBankManager.deleteSoundBank('generaluser', false);
+    if (spec.pianoSkaBand && options.band) synth.soundBankManager.deleteSoundBank('band', false);
     if (options.extra) synth.soundBankManager.deleteSoundBank('extra', false);
     if (options.guitars) synth.soundBankManager.deleteSoundBank('guitars', false);
     synth.destroy();

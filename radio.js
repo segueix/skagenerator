@@ -1596,11 +1596,11 @@
     const scoreDownload = make('button', 'radio-button', 'Descarrega la partitura'); scoreDownload.type = 'button'; scoreDownload.hidden = true;
     const scoreRemove = make('button', 'radio-button', 'Esborra la partitura'); scoreRemove.type = 'button'; scoreRemove.hidden = true;
     const scorePlay = make('button', 'radio-button', '▶ Reprodueix la partitura'); scorePlay.type='button'; scorePlay.hidden=true;
-    // Canal de la referència per a peces de Piano Ska desades amb veu.
-    const voiceLabel = make('label', 'history-voice-pick', 'Veu de peces anteriors: ');
+    // Canal de melodia de Piano Ska.
+    const voiceLabel = make('label', 'history-voice-pick', 'Melodia de Piano Ska · ');
     const voiceSelect = make('select', ''); voiceLabel.append(voiceSelect); voiceLabel.hidden = true;
     const voiceStatus = make('small', '', '');
-    const describeVoice = voice => !voice ? '' : 'Les peces anteriors amb veu fan servir el canal ' + voice.channel + ' de la referència (' + voice.instrument + ', banc ' + voice.bank + ', programa ' + voice.program + ')' + (voice.layers?.length ? ', doblat per ' + voice.layers.map(l => 'el canal ' + l.channel + ' (' + l.instrument + (l.transpose ? ', ' + (l.transpose > 0 ? '+' : '') + l.transpose / 12 + ' octava' : '') + ')').join(' i ') : '') + '.';
+    const describeVoice = voice => !voice ? '' : 'La melodia de Piano Ska amb sintetitzador fa servir el canal ' + voice.channel + ' de la referència (' + voice.instrument + ', banc ' + voice.bank + ', programa ' + voice.program + ')' + (voice.layers?.length ? ', doblat per ' + voice.layers.map(l => 'el canal ' + l.channel + ' (' + l.instrument + (l.transpose ? ', ' + (l.transpose > 0 ? '+' : '') + l.transpose / 12 + ' octava' : '') + ')').join(' i ') : '') + '.';
     const fillVoice = data => {
       const list = data ? window.SkaPianoSka?.referenceChannels?.(data) || [] : [], picked = chosenVoiceChannel();
       voiceSelect.replaceChildren(make('option', '', 'Automàtic'));

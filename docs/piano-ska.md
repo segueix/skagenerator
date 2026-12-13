@@ -1,8 +1,14 @@
 # Piano Ska
 
-## Fase de revisió melòdica (desembre de 2026)
+## Piano Ska amb grup (versió 7)
 
-Les peces noves de la ràdio, el taller i les proves de melodia generen una partitura només de piano (pianoSkaVersion 6). El piano entra al primer temps, amb les dues mans. Es mantenen la selecció de motius, les melodies i les respostes de l'arranjament anterior. El motor de baix, bateria i vents es conserva i es pot tornar a activar amb `pianoOnly: false` a `createSong`; les partitures antigues es reprodueixen sense canvis. La descripció següent documenta l'arranjament de grup anterior.
+La ràdio i el taller generen peces originals a 142–148 BPM si no es tria un tempo. Després d’un compàs de xarles, el piano de cua marca els temps amb acords curts. La mà esquerra anticipa els canvis en tresets. En la forma habitual el sintetitzador entra al compàs 7, el baix al 11 i els vents al 19. La tornada combina guitarra a contratemps, orgue Hammond i respostes dels vents.
+
+El banc addicional `piano-ska.sf2` reuneix el piano de cua GeneralUser GS, Growlybass, Virtuosity Club, Hammond i guitarra de jazz. El banc principal aporta el saxo tenor, els metalls VSCO i el sintetitzador solista. La selecció de canal de la referència de l’historial continua disponible. No es distribueix la partitura de referència.
+
+Les comparacions de melodia i l’opció `pianoOnly: true` mantenen el piano sol (versió 6). L’opció explícita `pianoOnly: false` recupera l’arranjament anterior (versió 5). Les cançons desades conserven els seus instruments.
+
+## Arranjaments anteriors
 
 Motor quartet, melodia primer. Tres materials de quatre compassos es seleccionen entre 380 candidats cadascun, amb gramàtica de contorn i ritme, pregunta/resposta i cerca harmònica per programació dinàmica. El piano porta la melodia i fa els acords, les introduccions i les respostes; el baix té una línia pròpia; la bateria prové del motor rítmic natiu. Saw Lead: banc 0 programa 81. Piano: 2:0; baix: 2:33; bateria: 0:69. Les pistes es desen com a partitura explícita de versió 2 (pianoSkaVersion 4) i es renderitzen sense regenerar l'arranjament. Les partitures antigues de versió 1 continuen compatibles.
 
