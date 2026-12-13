@@ -26,6 +26,20 @@ function createPerformance(spec, options = {}) {
       { channel: 3, bank: 5, program: 56, pan: 76, volume: 92, gainDb: 4, instrument: 'trumpet' },
       { channel: 4, bank: 5, program: 58, pan: 52, volume: 94, gainDb: 4, instrument: 'trombone' },
     ];
+    if (spec.pianoSkaBand) {
+      // Banc de Piano Ska amb piano de cua, baix elèctric, bateria acústica i Hammond.
+      const band = {
+        piano: [0, 0, 54, 100, 0], synthLead: [0, 81, 64, 106, 0],
+        bass: [4, 33, 64, 101, 2], drums: [0, 66, 64, 108, 3],
+        sax: [2, 66, 44, 90, 1], trumpet: [2, 56, 49, 87, 1], trombone: [2, 57, 41, 96, 2],
+        guitar: [2, 26, 83, 91, -2], organ: [7, 16, 79, 81, 3]
+      };
+      patches.push({ instrument: 'guitar', channel: 6 }, { instrument: 'organ', channel: 11 });
+      for (const patch of patches) {
+        const [bank, program, pan, volume, gainDb] = band[patch.instrument];
+        Object.assign(patch, { bank, program, pan, volume, gainDb });
+      }
+    }
     // Veu: el mateix so que la melodia de la referència fixa, si n'hi ha cap de desada.
     // La mescla de partida de Piano Ska per a la melodia (-4 dB, menys mitjos i aguts) es neutralitza
     // i només hi queden els ajustos de l'usuari, com a la referència.
@@ -51,7 +65,7 @@ function createPerformance(spec, options = {}) {
       }
     }
     let mix=spec.mix||{};
-    if(fromReference&&spec.instruments.includes('synthLead')){
+    if(fromReference&&!spec.pianoSkaBand&&spec.instruments.includes('synthLead')){
       const m=mix.synthLead||{},n=x=>Number.isFinite(x)?x:0;
       mix={...mix,synthLead:{low:n(m.low),mid:n(m.mid)+1,high:n(m.high)+2,volume:n(m.volume)+4}};
     }

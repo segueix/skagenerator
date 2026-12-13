@@ -36,7 +36,8 @@ export async function prepareSoundBank() {
     await writeFile('.cache/GeneralUser-GS.sf2', raw);
   }
   SpessaLog.setLogLevel(false, false, false);
-  await writeFile('dist/assets/piano-newage.sf2', newAgeBank(raw));
+  const grand = newAgeBank(raw);
+  await writeFile('dist/assets/piano-newage.sf2', grand);
   const bank = SoundBankLoader.fromArrayBuffer(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
   for (const preset of [...bank.presets]) {
     // Variacions GS (banc 1): trompeta i trombó alternatius.
@@ -67,6 +68,19 @@ export async function prepareSoundBank() {
   await writeFile('dist/assets/guitar-instruments.sf2', guitarBinary);
   info.guitars = { bytes: guitarBinary.byteLength, sha256: createHash('sha256').update(guitarBinary).digest('hex'),
     presets: loadBank(Buffer.from(guitarBinary)).presets.map(({ name, program, bankMSB }) => ({ name, program, bank: bankMSB })) };
+  // Un sol complement per a Piano Ska. Reutilitza les fonts verificades del build.
+  const select = (data, keep) => {
+    const sourceBank = loadBank(data);
+    for (const p of [...sourceBank.presets]) if (!keep(p)) sourceBank.deletePreset(p);
+    sourceBank.removeUnusedElements();
+    return sourceBank;
+  };
+  const skaBank = BasicSoundBank.mergeSoundBanks(
+    select(grand, p => !p.isGMGSDrum && p.program === 0),
+    select(extraBinary, p => p.isGMGSDrum ? p.program === 66 : p.bankMSB === 4 && p.program === 33),
+    select(guitarBinary, p => p.bankMSB === 7 && p.program === 16 || p.bankMSB === 2 && p.program === 26)
+  );
+  await writeFile('dist/assets/piano-ska.sf2', new Uint8Array(skaBank.writeSF2()));
   await writeFile('dist/assets/soundbank.json', JSON.stringify(info, null, 2));
   console.log(`Mostres preparades: ${(subset.byteLength / 1024 / 1024).toFixed(1)} MB, ${merged.presets.length} instruments i kits; banc addicional ${(extraBinary.byteLength / 1024 / 1024).toFixed(1)} MB; guitarres ${(guitarBinary.byteLength / 1024 / 1024).toFixed(1)} MB.`);
 }

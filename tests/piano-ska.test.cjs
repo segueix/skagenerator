@@ -181,10 +181,10 @@ test('Les proves Piano Ska comparteixen l’acompanyament i les respostes modifi
  assert(learned.some((s, i) => JSON.stringify(lead(s)) !== JSON.stringify(lead(untrained[i]))));
 });
 
-test('Piano Ska nou: només piano des del primer temps, també a les proves de melodia', () => {
+test('Piano Ska en mode solista: només piano des del primer temps, també a les proves de melodia', () => {
  const { pianoOnly, ...soloOpts } = opts;
  for (const melodyComparison of [false, true]) {
-  const solo = builder.createAutoSong(engine, 'pianoska', { ...soloOpts, melodyComparison });
+  const solo = builder.createAutoSong(engine, 'pianoska', { ...soloOpts, melodyComparison, pianoOnly: true });
   const band = builder.createAutoSong(engine, 'pianoska', { ...soloOpts, melodyComparison, pianoOnly: false });
   assert.deepEqual(solo.base.instruments, ['piano']);
   assert.equal(solo.settings.pianoSkaVersion, 6);
@@ -205,4 +205,53 @@ test('Piano Ska nou: només piano des del primer temps, també a les proves de m
   const variant = piano.applyMelodyVariant(solo, solo.pianoSkaAnalysis.motifs[1]);
   assert(variant.sections.every(s => piano.validScore(s.pianoSka, s.bars) && s.pianoSka.notes.every(n => ['piano','pianoLead'].includes(n[4]))));
  }
+});
+
+test('Piano Ska 7: el grup entra per capes i la veu es manté independent del piano', () => {
+ for (const seed of [777, 105, 311, 5042]) {
+  const s = builder.createAutoSong(engine, 'pianoska', { seed, minutes: 2 });
+  assert.equal(s.settings.pianoSkaVersion, 7);
+  assert(s.settings.bpm >= 142 && s.settings.bpm <= 148);
+  const first = {};
+  for (const sec of s.sections) {
+   assert(piano.validScore(sec.pianoSka, sec.bars));
+   const spec = engine.composeSongPart(s.settings, { ...sec, revision: 1 });
+   assert(spec.pianoSkaBand);
+   const perf = createPerformance(spec);
+   for (const e of perf.events.filter(e => e.type === 'on')) {
+    const name = perf.channels.find(c => c.channel === e.channel).instrument;
+    first[name] ??= sec.start * 4 + e.time / spec.beat;
+   }
+   const muted = engine.composeSongPart(s.settings, { ...sec, revision: 1, instruments: ['piano'] });
+   assert(createPerformance(muted).events.every(e => e.channel === 17));
+  }
+  assert.equal(first.drums, 0);
+  assert.equal(first.piano, 4);
+  assert(first.synthLead >= 24 && first.synthLead < first.bass);
+  assert.equal(first.bass, 40);
+  assert.equal(first.sax, 72);
+  assert(first.guitar > first.sax && first.organ > first.sax);
+  assert.deepEqual(Object.keys(first).sort(), [...s.base.instruments].sort());
+ }
+ const compare = builder.createAutoSong(engine, 'pianoska', { seed: 777, melodyComparison: true });
+ assert.deepEqual(compare.base.instruments, ['piano']);
+});
+
+test('El banc de Piano Ska conté totes les mostres assignades a la banda', async () => {
+ const { parseSoundBank } = await import('../audio/render.mjs');
+ const banks = ['generaluser-ska-punk', 'piano-ska'].map(name => {
+  const raw = require('node:fs').readFileSync(require('node:path').join(__dirname, '../dist/assets', name + '.sf2'));
+  return parseSoundBank(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+ });
+ const s = builder.createAutoSong(engine, 'pianoska', { seed: 777 });
+ const section = s.sections.find(sec => sec.type === 'chorus');
+ const spec = engine.composeSongPart(s.settings, { ...section, revision: 1 });
+ const { channels } = createPerformance(spec);
+ for (const c of channels) assert(banks.some(b => b.presets.some(p =>
+  p.bankMSB === c.bank && p.program === c.program && !!p.isGMGSDrum === !!c.drums)), c.instrument);
+ const preset = name => channels.find(c => c.instrument === name);
+ assert.equal(preset('piano').bank, 0);
+ assert.equal(preset('bass').bank, 4);
+ assert.equal(preset('drums').program, 66);
+ assert.equal(preset('organ').bank, 7);
 });
